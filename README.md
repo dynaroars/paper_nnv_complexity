@@ -15,7 +15,7 @@ The paper gives the bit-size and running-time arguments and explains why rationa
   - `NNVComplexity/ThreeSAT.lean` proves `reduce3SAT_correct` and `reduce3SATSingle_correct`.
   - `NNVComplexity/ZeroOneILP.lean` proves `reduceILP_correct` and `reduceILPSingle_correct`.
   - `NNVComplexity/VertexCover.lean` proves `reduceVC_correct`, `reduceVCSingle_correct`, and weight bounds for both networks.
-  - `NNVComplexity/Reluplex.lean` checks two statements about the variable gadget of Katz et al. (`reluplex_accepts_every_formula`, `reluplexGadget_journal_iff`).
+  - `NNVComplexity/Reluplex.lean` checks the 2017 and journal-version constraints of Katz et al. over the rationals for `0 < ε < 1/2` (`reluplex_accepts_every_formula`, `reluplexGadget_journal_iff`), without formalizing their full reduction.
   - `NNVComplexity.lean` imports the modules and prints the axioms used by the main theorems.
 
 ## Build & Verify

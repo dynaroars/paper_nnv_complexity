@@ -155,14 +155,13 @@ A \tsat{} reduction exposes the Boolean-decision structure of unstable ReLUs, li
 A \ilp{} reduction exposes the integrality gap between fractional and binary points, mirroring Mixed-Integer Linear Programming (MILP) encodings~\cite{tjeng2019evaluating} and LP bounds in BaB verifiers~\cite{wang2021beta}.
 A \vcover{} reduction provides a visual graph view of sparse constraints and a global budget with constant weights in $\{-2, 0, 1\}$, alongside the strong $\NP$-completeness already obtained from \tsat{} and \ilp{}.
 
-What is new here is a single-unstable-ReLU variant of the discretization gadget, a unified multi-output and single-output treatment of all three reductions with worked examples, an explicit analysis of how triangle LP relaxations interact with the gadget, and a zero-dependency \lean{} mechanization.
 Specifically, we make four contributions:
 \begin{itemize}
   \item \textbf{Membership and tent discretization (\autoref{sec:prelim}--\autoref{sec:tent}):} We give a self-contained $\NP$-membership proof and a piecewise-linear \emph{tent} gadget that forces continuous inputs in $[0, 1]^n$ to be binary $\{0, 1\}^n$.
   It adapts the S\"alzer--Lange Boolean gadget to use one unstable ReLU per variable instead of two.
   \item \textbf{Three unified 1-hidden-layer reductions (\autoref{sec:3sat}--\autoref{sec:vc}):} We prove polynomial-time reductions from \tsat{} (a close variant of S\"alzer and Lange's Theorem~4.2, with a single-output form essentially matching their Theorem~4.1), \ilp{}, and \vcover{}, each with network diagrams, worked numerical examples, and a 1-hidden-layer single-output collapse.
   \item \textbf{Connection to practical BaB verifiers (\autoref{sec:comparison}):} We compare all three reductions and show algebraically why triangle LP relaxations collapse the tent penalty to zero and how branching on one ReLU forces its variable to be binary.
-  \item \textbf{Zero-dependency \lean{} mechanization (\autoref{sec:lean}):} We formalize 1-hidden-layer networks over $[0, 1]^n$ with rational arithmetic and $\le 0$ output constraints, the tent lemma, and both output forms of all three reductions in pure \lean{}~\cite{demoura2021lean4}.
+  \item \textbf{Zero-dependency \lean{} mechanization (\autoref{sec:lean}):} We formalize 1-hidden-layer networks over $[0, 1]^n$ with rational arithmetic and $\le 0$ output constraints, the tent lemma, both output forms of all three reductions, and rational checks of the \reluplex{} constraints in pure \lean{}~\cite{demoura2021lean4}.
 \end{itemize}
 
 \section{Preliminaries and Membership in \texorpdfstring{$\NP$}{NP}}\label{sec:prelim}
@@ -374,7 +373,7 @@ Katz et al.\ compute $\relu{\epsilon - x_i} + \relu{x_i - 1 + \epsilon}$ for a s
 At $x_i = 0.5$, however, both terms are $0$, so the check passes.
 Setting every input to $0.5$ then makes every clause gadget output exactly $1$, so the network accepts \emph{every} 3-CNF formula, satisfiable or not.
 The journal version~\cite{katz2022reluplex} fixes this variable gadget by requiring the result to lie in $[\frac{\epsilon}{2}, \epsilon]$ instead (which holds on $[0, 1]$ exactly when $x_i \le \frac{\epsilon}{2}$ or $x_i \ge 1 - \frac{\epsilon}{2}$), though it leaves the original $\NP$-membership argument unchanged.
-We check both facts about this gadget in \lean{} (\autoref{sec:lean}).
+We mechanically verify both the all-$0.5$ acceptance of the 2017 constraints and the journal $[\frac{\epsilon}{2}, \epsilon]$ characterization over $\mathbb{Q}$ (for $0 < \epsilon < \frac{1}{2}$) in \lean{} (\autoref{sec:lean}).
 
 S\"alzer and Lange~\cite{salzer2023reachability} repaired both the $\NP$-membership proof (via rational LP solutions, as in~\autoref{thm:in-np}) and the \tsat{} reduction.
 They also established two separate hardness results for restricted architectures: reachability remains $\NP$-hard for networks with one hidden layer and one output (their Theorem~4.1), and separately remains $\NP$-hard for eight-layer networks whose weights and biases lie in $\{-c, 0, d\}$ for any fixed positive rationals $c$ and $d$ (their Theorem~4.7).
@@ -426,9 +425,8 @@ Their Boolean gadget is
 which equals $-g(x)$ on $[0, 1]$.
 Because both ReLUs in $\mathit{bool}(x)$ switch phase at $x = \frac{1}{2}$, their gadget uses two unstable neurons per variable on $[0, 1]$, whereas our tent replaces one of them with the always-active neuron $h_i^+$ (which also forwards $x_i$ to the output layer).
 
-The two constructions also treat the input region differently.
-Theorem~4.2 of S\"alzer and Lange leaves the inputs unrestricted, while we restrict each input to $[0, 1]$, as in their Theorem~4.1.
-On this box every tent penalty is non-negative, so by~\autoref{lem:tent} the single constraint $y_0 \le 0$ holds exactly when every input is binary.
+The two constructions also differ in their input domain: Theorem~4.2 of S\"alzer and Lange leaves the inputs unrestricted, whereas we restrict each input to $[0, 1]$ (as in their Theorem~4.1).
+On this box, every tent penalty is non-negative, so by~\autoref{lem:tent} the single constraint $y_0 \le 0$ holds if and only if every input is binary.
 
 \begin{figure}[htb]
 \centering
@@ -881,7 +879,7 @@ Under the triangle relaxation, splitting $h_v^-$ in BaB therefore fixes $x_v = 0
 \section{Mechanization in \lean{}}\label{sec:lean}
 
 Hand-written NNV complexity proofs are prone to subtle real-arithmetic bugs~\cite{salzer2023reachability}.
-To check the tent gadget and all equivalence proofs mechanically, we formalized 1-hidden-layer networks over the unit box $[0, 1]^n$ with rational arithmetic and $\le 0$ output constraints, the tent lemma, and both multi-output and single-output forms of all three reductions in \lean{}~\cite{demoura2021lean4} (\code{v4.36.0}).
+To check the tent gadget and all equivalence proofs mechanically, we formalized 1-hidden-layer networks over $[0, 1]^n$ (with rational arithmetic and $\le 0$ output constraints), the tent lemma, and both output forms of all three reductions in \lean{}~\cite{demoura2021lean4} (\code{v4.36.0}), along with rational checks of the \reluplex{} constraints (\autoref{sec:3sat-review}).
 The development spans 1,109 lines and 49 theorems across six files (\autoref{tab:lean}), building from scratch in a few seconds with zero warnings and zero unchecked placeholders (\code{sorry}).
 
 \begin{table}[t]
@@ -966,8 +964,9 @@ Building on these shared evaluators, each reduction lives in its own standalone 
 \end{itemize}
 }
 
-A separate file, \code{Reluplex.lean} (62 LOC, 4 theorems), checks the two statements in~\autoref{sec:3sat-review} about the variable gadget of Katz et al.
-For any $0 < \epsilon < \frac{1}{2}$, \code{reluplex\_accepts\_every\_formula} proves that the 2017 constraints accept the input with every $x_i = 0.5$ for every 3-CNF formula, and \code{reluplexGadget\_journal\_iff} proves that the journal version admits only inputs within $\frac{\epsilon}{2}$ of $0$ or $1$.
+A standalone file, \code{Reluplex.lean} (62 LOC, 4 theorems), checks the two \reluplex{} constraint claims from~\autoref{sec:3sat-review} over exact rationals.
+For any $0 < \epsilon < \frac{1}{2}$, \code{reluplex\_accepts\_every\_formula} proves that the 2017 variable-gadget and clause-sum constraints accept the all-$0.5$ input on every 3-CNF formula, while \code{reluplexGadget\_journal\_iff} proves that the journal constraint $[\frac{\epsilon}{2}, \epsilon]$ holds on $[0, 1]$ if and only if $x \le \frac{\epsilon}{2}$ or $x \ge 1 - \frac{\epsilon}{2}$.
+These theorems check the rational gadget constraints directly and do not formalize the full \reluplex{} reduction of Katz et al.
 
 \paragraph{Axiom Audit and Scope}
 Running \code{\#print axioms} in \code{NNVComplexity.lean} confirms that all twelve audited theorems depend only on \lean{}'s three standard foundational axioms (\code{propext}, \code{Classical.choice}, \code{Quot.sound}), with zero \code{sorryAx} and zero custom axioms.
@@ -985,14 +984,14 @@ On the algorithmic side, MILP encodings~\cite{tjeng2019evaluating}, abstract int
 
 Our \tsat{} reduction is a close variant of S\"alzer and Lange's Theorem~4.2, and its single-output collapse is essentially their Theorem~4.1, but ours uses one unstable discretization ReLU per variable instead of two (\autoref{sec:3sat-clean}, \autoref{sec:ilp-reduction}).
 Because \vcover{} is the special case of \textsc{Set-Cover} in which every element lies in exactly two sets, our \vcover{} reduction is related to that of Weng et al.~\cite{weng2018towards}, but we target exact feasibility in one hidden layer with constant weights rather than hardness of approximating minimum distortion.
-In contrast to these papers, which each treat one source problem, we unify \tsat{}, \ilp{}, and \vcover{} under the same tent gadget, analyze how triangle LP relaxations collapse the gadget and how ReLU branching restores binary values, and verify both output forms of all three reductions over the 1-hidden-layer unit-box fragment in \lean{}.
+In contrast to these papers, which each treat one source problem, we unify \tsat{}, \ilp{}, and \vcover{} under the same tent gadget, analyze how triangle LP relaxations reduce the tent penalty to zero and how branching on a ReLU forces its variable to be binary, and verify both output forms of all three reductions over the 1-hidden-layer unit-box fragment in \lean{}.
 
 \section{Conclusion}\label{sec:conclusion}
 
 Viewing \nnvprob{} through \tsat{}, \ilp{}, and \vcover{} ties its worst-case hardness directly to SAT/SMT case splitting, MILP integrality gaps, and sparse graph constraints with constant weights.
 By isolating Boolean discretization in the tent gadget $g(x_i) = \relu{x_i} - 2\relu{x_i - \frac{1}{2}}$ (using one unstable ReLU per variable), all three reductions fit into one hidden layer in both multi-output and single-output forms without fractional phantom solutions.
 The same gadget shows how the triangle LP relaxation reduces the tent penalty to zero and how one BaB split forces the corresponding variable to be binary.
-We mechanically check both output forms of all three reductions over the 1-hidden-layer unit-box fragment in 1,109 lines of zero-dependency \lean{} with zero \code{sorry}.
+We mechanically check both output forms of all three reductions over the 1-hidden-layer unit-box fragment, along with the rational \reluplex{} gadget constraints, in 1,109 lines of zero-dependency \lean{} with zero \code{sorry}.
 We hope this unified treatment and lightweight mechanization serve both as an accessible NNV teaching resource and as a clean starting point for formalizing complexity results on richer architectures (e.g., Transformers and non-ReLU activations).
 
 {\small
