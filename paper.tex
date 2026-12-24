@@ -130,7 +130,7 @@ Where S\"alzer and Lange's Boolean gadget uses two unstable ReLUs per variable, 
 
 Using this single gadget, we give three polynomial-time reductions into 1-hidden-layer ReLU networks, each yielding strong $\NP$-completeness: (i) a close variant of S\"alzer and Lange's \tsat{} reduction alongside a review of Katz et al.\ (2017) and S\"alzer--Lange (2023), (ii) a direct reduction from \ilp{} feasibility, and (iii) a graph reduction from \vcover{} with small constant weights.
 Comparing all three reductions ties worst-case \nnvprob{} hardness to SAT/SMT case splitting, MILP integrality gaps, and the looseness of triangle LP relaxations in Branch-and-Bound verifiers.
-Finally, we mechanize the 1-hidden-layer unit-box \nnvprob{} model, the tent lemma, and both multi-output and single-output forms of all three reductions in zero-dependency \lean{} (1,044 lines, 45 theorems, zero \texttt{sorry}).
+Finally, we mechanize the 1-hidden-layer unit-box \nnvprob{} model, the tent lemma, and both multi-output and single-output forms of all three reductions in zero-dependency \lean{} (1,109 lines, 49 theorems, zero \texttt{sorry}).
 \end{abstract}
 
 \section{Introduction}\label{sec:intro}
@@ -374,6 +374,7 @@ Katz et al.\ compute $\relu{\epsilon - x_i} + \relu{x_i - 1 + \epsilon}$ for a s
 At $x_i = 0.5$, however, both terms are $0$, so the check passes.
 Setting every input to $0.5$ then makes every clause gadget output exactly $1$, so the network accepts \emph{every} 3-CNF formula, satisfiable or not.
 The journal version~\cite{katz2022reluplex} fixes this variable gadget by requiring the result to lie in $[\frac{\epsilon}{2}, \epsilon]$ instead (which holds on $[0, 1]$ exactly when $x_i \le \frac{\epsilon}{2}$ or $x_i \ge 1 - \frac{\epsilon}{2}$), though it leaves the original $\NP$-membership argument unchanged.
+We check both facts about this gadget in \lean{} (\autoref{sec:lean}).
 
 S\"alzer and Lange~\cite{salzer2023reachability} repaired both the $\NP$-membership proof (via rational LP solutions, as in~\autoref{thm:in-np}) and the \tsat{} reduction.
 They also established two separate hardness results for restricted architectures: reachability remains $\NP$-hard for networks with one hidden layer and one output (their Theorem~4.1), and separately remains $\NP$-hard for eight-layer networks whose weights and biases lie in $\{-c, 0, d\}$ for any fixed positive rationals $c$ and $d$ (their Theorem~4.7).
@@ -881,11 +882,11 @@ Under the triangle relaxation, splitting $h_v^-$ in BaB therefore fixes $x_v = 0
 
 Hand-written NNV complexity proofs are prone to subtle real-arithmetic bugs~\cite{salzer2023reachability}.
 To check the tent gadget and all equivalence proofs mechanically, we formalized 1-hidden-layer networks over the unit box $[0, 1]^n$ with rational arithmetic and $\le 0$ output constraints, the tent lemma, and both multi-output and single-output forms of all three reductions in \lean{}~\cite{demoura2021lean4} (\code{v4.36.0}).
-The development spans 1,044 lines and 45 theorems across five files (\autoref{tab:lean}), building from scratch in a few seconds with zero warnings and zero unchecked placeholders (\code{sorry}).
+The development spans 1,109 lines and 49 theorems across six files (\autoref{tab:lean}), building from scratch in a few seconds with zero warnings and zero unchecked placeholders (\code{sorry}).
 
 \begin{table}[t]
 \centering
-\caption{Summary of the zero-dependency \lean{} (\code{v4.36.0}) mechanization (1,044 LOC, 45 theorems, zero \code{sorry}, zero warnings).}
+\caption{Summary of the zero-dependency \lean{} (\code{v4.36.0}) mechanization (1,109 LOC, 49 theorems, zero \code{sorry}, zero warnings).}
 \label{tab:lean}
 \footnotesize
 \resizebox{\linewidth}{!}{%
@@ -897,9 +898,10 @@ The development spans 1,044 lines and 45 theorems across five files (\autoref{ta
 \texttt{ThreeSAT.lean} & 222 & 8 & \texttt{reduce3SAT\_correct}, \texttt{reduce3SATSingle\_correct} & \texttt{ex1\_feasible} (\autoref{ex:3sat}) \\
 \texttt{ZeroOneILP.lean} & 131 & 4 & \texttt{reduceILP\_correct}, \texttt{reduceILPSingle\_correct} & \texttt{ex2\_feasible} (\autoref{ex:ilp}) \\
 \texttt{VertexCover.lean} & 270 & 9 & \texttt{reduceVC\_correct}, \texttt{reduceVCSingle\_correct}, \texttt{reduceVC\_weights\_bounded} & \texttt{ex3\_feasible\_k2}, \texttt{ex3\_infeasible\_k1} (\autoref{ex:vc}) \\
-\texttt{NNVComplexity.lean} & 23 & 0 & Root import and \texttt{\#print axioms} audit & --- \\
+\texttt{Reluplex.lean} & 62 & 4 & \texttt{reluplex\_accepts\_every\_formula}, \texttt{reluplexGadget\_journal\_iff} & --- \\
+\texttt{NNVComplexity.lean} & 26 & 0 & Root import and \texttt{\#print axioms} audit & --- \\
 \midrule
-\textbf{Total} & \textbf{1,044} & \textbf{45} & \multicolumn{2}{l}{Axioms: \texttt{[propext, Classical.choice, Quot.sound]} only (zero \texttt{sorryAx})} \\
+\textbf{Total} & \textbf{1,109} & \textbf{49} & \multicolumn{2}{l}{Axioms: \texttt{[propext, Classical.choice, Quot.sound]} only (zero \texttt{sorryAx})} \\
 \bottomrule
 \end{tabular}%
 }
@@ -964,8 +966,11 @@ Building on these shared evaluators, each reduction lives in its own standalone 
 \end{itemize}
 }
 
+A separate file, \code{Reluplex.lean} (62 LOC, 4 theorems), checks the two statements in~\autoref{sec:3sat-review} about the variable gadget of Katz et al.
+For any $0 < \epsilon < \frac{1}{2}$, \code{reluplex\_accepts\_every\_formula} proves that the 2017 constraints accept the input with every $x_i = 0.5$ for every 3-CNF formula, and \code{reluplexGadget\_journal\_iff} proves that the journal version admits only inputs within $\frac{\epsilon}{2}$ of $0$ or $1$.
+
 \paragraph{Axiom Audit and Scope}
-Running \code{\#print axioms} in \code{NNVComplexity.lean} confirms that all ten audited theorems depend only on \lean{}'s three standard foundational axioms (\code{propext}, \code{Classical.choice}, \code{Quot.sound}), with zero \code{sorryAx} and zero custom axioms.
+Running \code{\#print axioms} in \code{NNVComplexity.lean} confirms that all twelve audited theorems depend only on \lean{}'s three standard foundational axioms (\code{propext}, \code{Classical.choice}, \code{Quot.sound}), with zero \code{sorryAx} and zero custom axioms.
 Our mechanization targets the NNV-specific core (feasibility equivalences, explicit network dimensions, and constant weight bounds) where subtle arithmetic and encoding bugs arise~\cite{salzer2023reachability}.
 It does not cover $\NP$ membership (\autoref{thm:in-np}), networks with more than one hidden layer, or encoding length and running time.
 General complexity infrastructure outside NNV, such as Khachiyan's ellipsoid LP solver (\autoref{thm:in-np}) and formal Turing-machine step bounds, is orthogonal and would require a large standalone library.
@@ -987,7 +992,7 @@ In contrast to these papers, which each treat one source problem, we unify \tsat
 Viewing \nnvprob{} through \tsat{}, \ilp{}, and \vcover{} ties its worst-case hardness directly to SAT/SMT case splitting, MILP integrality gaps, and sparse graph constraints with constant weights.
 By isolating Boolean discretization in the tent gadget $g(x_i) = \relu{x_i} - 2\relu{x_i - \frac{1}{2}}$ (using one unstable ReLU per variable), all three reductions fit into one hidden layer in both multi-output and single-output forms without fractional phantom solutions.
 The same gadget shows how the triangle LP relaxation reduces the tent penalty to zero and how one BaB split forces the corresponding variable to be binary.
-We mechanically check both output forms of all three reductions over the 1-hidden-layer unit-box fragment in 1,044 lines of zero-dependency \lean{} with zero \code{sorry}.
+We mechanically check both output forms of all three reductions over the 1-hidden-layer unit-box fragment in 1,109 lines of zero-dependency \lean{} with zero \code{sorry}.
 We hope this unified treatment and lightweight mechanization serve both as an accessible NNV teaching resource and as a clean starting point for formalizing complexity results on richer architectures (e.g., Transformers and non-ReLU activations).
 
 {\small
