@@ -193,6 +193,42 @@ theorem reduceVC_weights_bounded {n m : Nat} (G : Graph n m) (k : Nat) :
         · split <;> split <;> grind
         · simp
 
+/-! ### Single-Output Variant -/
+
+/-- Single-output `VertexCover` reduction with `2n + m + 1` ReLUs (one per edge plus the budget). -/
+def reduceVCSingle {n m : Nat} (G : Graph n m) (k : Nat) : NNVInstance :=
+  singleNNV (m := m + 1)
+    (Fin.cases (fun _ => 1) (fun e => edgeCoeff (G.edges e)))
+    (Fin.cases (-(k : Rat)) (fun _ => 1))
+
+/-- `G` has a vertex cover of size `≤ k` iff its single-output network is ReLU-NNV feasible. -/
+theorem reduceVCSingle_correct {n m : Nat} (G : Graph n m) (k : Nat) :
+    HasVertexCover G k ↔ Feasible (reduceVCSingle G k) :=
+  (reduceVC_correct G k).trans
+    (singleNNV_iff _ _ (vcW2 G) (vcB2 (m := m) k) rfl rfl
+      (fun r => by refine Fin.cases rfl (fun _ => rfl) r)
+      (fun r => by refine Fin.cases rfl (fun _ => rfl) r))
+
+/-- Every weight of the single-output `VertexCover` network is in `{-2, -1, 0, 1}`. -/
+theorem reduceVCSingle_weights_bounded {n m : Nat} (G : Graph n m) (k : Nat) :
+    (∀ j i, (reduceVCSingle G k).net.w1 j i ∈ [(-2 : Rat), -1, 0, 1]) ∧
+    (∀ o j, (reduceVCSingle G k).net.w2 o j ∈ [(-2 : Rat), -1, 0, 1]) := by
+  constructor
+  · intro j i
+    refine Fin.addCases (fun t => ?_) (fun r => ?_) j
+    · simp only [reduceVCSingle, singleNNV, Fin.addCases_left, tentW1]
+      split <;> simp
+    · simp only [reduceVCSingle, singleNNV, Fin.addCases_right]
+      refine Fin.cases ?_ (fun e => ?_) r
+      · simp
+      · simp only [Fin.cases_succ, edgeCoeff]
+        split <;> split <;> simp <;> grind
+  · intro o j
+    refine Fin.addCases (fun t => ?_) (fun r => ?_) j
+    · simp only [reduceVCSingle, singleNNV, Fin.addCases_left, tentOutW]
+      split <;> simp
+    · simp [reduceVCSingle, singleNNV]
+
 /-! ### Concrete Check: Example 3 (Diamond Graph) from the Paper -/
 
 /-- Diamond graph on 4 vertices (`0,1,2,3`) with 5 edges

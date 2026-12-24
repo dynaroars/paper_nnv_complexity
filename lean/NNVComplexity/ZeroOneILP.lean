@@ -93,6 +93,18 @@ theorem reduceILP_size {n m : Nat} (inst : ILPInstance n m) :
     (reduceILP inst).h = 2 * n ∧ (reduceILP inst).m = m + 1 :=
   ⟨rfl, rfl⟩
 
+/-! ### Single-Output Variant -/
+
+/-- Single-output `0-1 ILP` reduction with `2n + m` ReLUs. -/
+def reduceILPSingle {n m : Nat} (inst : ILPInstance n m) : NNVInstance :=
+  singleNNV inst.A (fun r => -(inst.b r))
+
+/-- `inst` is feasible iff its single-output network is ReLU-NNV feasible. -/
+theorem reduceILPSingle_correct {n m : Nat} (inst : ILPInstance n m) :
+    FeasibleILP inst ↔ Feasible (reduceILPSingle inst) :=
+  (reduceILP_correct inst).trans
+    (singleNNV_iff _ _ (ilpW2 inst) (ilpB2 inst) rfl rfl (fun _ => rfl) (fun _ => rfl))
+
 /-! ### Concrete Check: Example 2 from the Paper -/
 
 /-- `2 x1 + 2 x2 - x3 ≤ 2` and `-x1 - x2 - x3 ≤ -2` on 3 binary variables. -/

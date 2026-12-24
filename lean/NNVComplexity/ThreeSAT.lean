@@ -190,6 +190,18 @@ theorem reduce3SAT_size {n k : Nat} (Φ : Formula3SAT n k) :
     (reduce3SAT Φ).h = 2 * n ∧ (reduce3SAT Φ).m = k + 1 :=
   ⟨rfl, rfl⟩
 
+/-! ### Single-Output Variant -/
+
+/-- Single-output `3-SAT` reduction with `2n + k` ReLUs. -/
+def reduce3SATSingle {n k : Nat} (Φ : Formula3SAT n k) : NNVInstance :=
+  singleNNV (fun j => clauseCoeff (Φ j)) (fun j => clauseBias (Φ j))
+
+/-- `Φ` is satisfiable iff its single-output network is ReLU-NNV feasible. -/
+theorem reduce3SATSingle_correct {n k : Nat} (Φ : Formula3SAT n k) :
+    Satisfiable3SAT Φ ↔ Feasible (reduce3SATSingle Φ) :=
+  (reduce3SAT_correct Φ).trans
+    (singleNNV_iff _ _ (satW2 Φ) (satB2 Φ) rfl rfl (fun _ => rfl) (fun _ => rfl))
+
 /-! ### Concrete Check: Example 1 from the Paper -/
 
 /-- `Φ = (x1 ∨ ¬x2 ∨ x3) ∧ (¬x1 ∨ x2 ∨ ¬x3)` on 3 variables and 2 clauses. -/

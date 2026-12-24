@@ -86,6 +86,17 @@ theorem finSum_add {n : Nat} (f g : Fin n → Rat) :
     rw [ih (fun i => f i.castSucc) (fun i => g i.castSucc)]
     grind
 
+/-- Splits a finite sum over `Fin (a + b)` into its first `a` and last `b` terms. -/
+theorem finSum_append {a b : Nat} (f : Fin (a + b) → Rat) :
+    finSum f = finSum (fun i : Fin a => f (Fin.castAdd b i)) +
+      finSum (fun j : Fin b => f (Fin.natAdd a j)) := by
+  induction b with
+  | zero => simp only [finSum, Rat.add_zero]; rfl
+  | succ b ih =>
+    have h := ih (fun i => f i.castSucc)
+    calc finSum f = finSum (fun i : Fin (a + b) => f i.castSucc) + f (Fin.last (a + b)) := rfl
+      _ = _ := by rw [h, Rat.add_assoc]; rfl
+
 theorem finSum_two_mul {n : Nat} (f : Fin (2 * n) → Rat) :
     finSum f = finSum (fun i : Fin n => f ⟨2 * i.val, by omega⟩ + f ⟨2 * i.val + 1, by omega⟩) := by
   induction n with
@@ -152,6 +163,11 @@ def Feasible (inst : NNVInstance) : Prop :=
 /-- The tent penalty `g(x) = relu(x) - 2 * relu(x - 1/2)`. -/
 def tent (x : Rat) : Rat :=
   relu x - 2 * relu (x - 1 / 2)
+
+/-- Rescaling the shifted neuron gives the same penalty with integer parameters. -/
+theorem tent_integer (x : Rat) : tent x = relu x - relu (2 * x - 1) := by
+  unfold tent relu
+  grind
 
 /-- Lemma 1 (1a): `g(x) ≥ 0` on `[0, 1]`. -/
 theorem tent_nonneg {x : Rat} (h0 : 0 ≤ x) (h1 : x ≤ 1) : 0 ≤ tent x := by
@@ -328,5 +344,55 @@ theorem single_output_collapse {m : Nat} (y0 : Rat) (hy0 : 0 ≤ y0) (y : Fin m 
     have hzeros : ∀ r, relu (y r) = 0 := fun r => (relu_eq_zero_iff (y r)).mpr (hall r)
     rw [hy0_eq, finSum_eq_zero_of_all_zero _ hzeros]
     grind
+
+/-- Single-output network with `2n + m` ReLUs: the `2n` tent neurons plus one violation
+neuron `u_r = relu((C x)_r + d_r)` per row, all in the same hidden layer. -/
+def singleNNV {n m : Nat} (C : Fin m → Fin n → Rat) (d : Fin m → Rat) : NNVInstance where
+  n := n
+  h := 2 * n + m
+  m := 1
+  net :=
+    { w1 := fun j i => Fin.addCases (fun t => tentW1 n t i) (fun r => C r i) j
+      b1 := fun j => Fin.addCases (tentB1 n) d j
+      w2 := fun _ j => Fin.addCases (tentOutW n) (fun _ => 1) j
+      b2 := fun _ => 0 }
+
+/-- The single output computes `∑ tent(x_i) + ∑ relu((C x)_r + d_r)` exactly. -/
+theorem singleNNV_eval {n m : Nat} (C : Fin m → Fin n → Rat) (d : Fin m → Rat)
+    (x : Fin n → Rat) (o : Fin 1) :
+    (singleNNV C d).net.eval x o =
+      finSum (fun i => tent (x i)) +
+        finSum (fun r => relu (finSum (fun i => C r i * x i) + d r)) := by
+  have ht := tentOut_eval (fun _ : Fin 1 => tentOutW n) (fun _ => 0) o rfl rfl x
+  dsimp only [FNN1.eval, FNN1.hidden] at ht
+  dsimp only [FNN1.eval, FNN1.hidden, singleNNV]
+  rw [finSum_append, ← ht]
+  simp only [Fin.addCases_left, Fin.addCases_right, Rat.add_zero, Rat.one_mul]
+
+/-- Corollary 1 at the network level: any `m + 1`-output instance made of the tent output and
+`m` linear rows is feasible iff its single-output collapse is. -/
+theorem singleNNV_iff {n m : Nat} (C : Fin m → Fin n → Rat) (d : Fin m → Rat)
+    (w2 : Fin (m + 1) → Fin (2 * n) → Rat) (b2 : Fin (m + 1) → Rat)
+    (hw0 : w2 0 = tentOutW n) (hb0 : b2 0 = 0)
+    (hw : ∀ r : Fin m, w2 r.succ = linearOutW (C r)) (hb : ∀ r : Fin m, b2 r.succ = d r) :
+    Feasible ⟨n, 2 * n, m + 1, ⟨tentW1 n, tentB1 n, w2, b2⟩⟩ ↔ Feasible (singleNNV C d) := by
+  refine exists_congr fun x => and_congr_right fun hbox => ?_
+  have h0 := tentOut_eval w2 b2 0 hw0 hb0 x
+  have hr := fun r : Fin m => linearOut_eval w2 b2 r.succ (C r) (hw r) x hbox
+  have hnn := finSum_nonneg _ (fun i => tent_nonneg (hbox i).1 (hbox i).2)
+  dsimp only at h0 hr
+  have hsingle := single_output_collapse _ hnn (fun r => finSum (fun i => C r i * x i) + d r)
+  have hgoal : (∀ o : Fin 1, (singleNNV C d).net.eval x o ≤ 0) ↔ _ :=
+    Iff.trans ⟨fun h => singleNNV_eval C d x 0 ▸ h 0, fun h o => singleNNV_eval C d x o ▸ h⟩ hsingle
+  refine Iff.trans ?_ hgoal.symm
+  constructor
+  · intro h
+    refine ⟨?_, fun r => ?_⟩
+    · have := h 0; rw [h0] at this; grind
+    · have := h r.succ; rw [hr r, hb r] at this; exact this
+  · rintro ⟨hz, hrows⟩ o
+    refine Fin.cases ?_ (fun r => ?_) o
+    · rw [h0, hz]; exact Rat.le_refl
+    · rw [hr r, hb r]; exact hrows r
 
 end NNVComplexity

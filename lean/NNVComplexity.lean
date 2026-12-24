@@ -17,3 +17,7 @@ used by every main theorem.
 #print axioms NNVComplexity.reduceILP_correct
 #print axioms NNVComplexity.reduceVC_correct
 #print axioms NNVComplexity.reduceVC_weights_bounded
+#print axioms NNVComplexity.reduce3SATSingle_correct
+#print axioms NNVComplexity.reduceILPSingle_correct
+#print axioms NNVComplexity.reduceVCSingle_correct
+#print axioms NNVComplexity.reduceVCSingle_weights_bounded
