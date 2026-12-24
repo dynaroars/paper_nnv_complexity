@@ -123,18 +123,26 @@
 \maketitle
 
 \begin{abstract}
-Neural network verification (NNV) checks whether a trained network satisfies a formal input-output specification over a continuous region.
-Yet verifying even simple feedforward networks with ReLU activations is $\NP$-complete.
-Although \tsat{} reductions are standard in NNV, early constructions needed multi-layer clause gadgets and suffered from subtle discretization bugs.
-These bugs admitted fractional ``phantom'' solutions (e.g., setting variables to $0.5$ to pass a clause without representing true or false).
+% Neural network verification (NNV) checks whether a trained network satisfies a formal input-output specification over a continuous region.
+% Yet verifying even simple feedforward networks with ReLU activations is $\NP$-complete.
+% Although \tsat{} reductions are standard in NNV, early constructions needed multi-layer clause gadgets and suffered from subtle discretization bugs.
+% These bugs admitted fractional ``phantom'' solutions (e.g., setting variables to $0.5$ to pass a clause without representing true or false).
 % We present a self-contained, unified treatment of \nnvprob{} $\NP$-completeness built around a single piecewise-linear \emph{tent} gadget that uses one non-linear ReLU per variable to rule out fractional inputs in one hidden layer.
-We present a self-contained, unified treatment of \nnvprob{} $\NP$-completeness that builds on the repaired reduction of S\"alzer and Lange.
-Our piecewise-linear \emph{tent} gadget rules out fractional inputs in one hidden layer using one unstable ReLU per variable instead of two.
+% We present a self-contained, unified treatment of \nnvprob{} $\NP$-completeness that builds on the repaired reduction of S\"alzer and Lange.
+% Our piecewise-linear \emph{tent} gadget rules out fractional inputs in one hidden layer using one unstable ReLU per variable instead of two.
+Neural network verification (NNV) checks whether a trained network satisfies a formal input-output specification over a continuous region, yet verifying even simple feedforward ReLU networks is $\NP$-complete.
+Early \tsat{} reductions relied on multi-layer clause gadgets and contained subtle discretization bugs that admitted fractional ``phantom'' solutions (e.g., setting variables to $0.5$ to pass a clause without representing true or false).
+Building on the repaired 1-hidden-layer construction of S\"alzer and Lange, we present a self-contained, unified treatment of \nnvprob{} $\NP$-completeness centered on a piecewise-linear \emph{tent} gadget.
+Where S\"alzer and Lange's Boolean gadget uses two unstable ReLUs per variable, our tent variant uses one unstable ReLU alongside an always-active pass-through neuron.
 
-Using this gadget, we give three polynomial-time reductions into 1-hidden-layer ReLU networks: (i) a clean \tsat{} reduction alongside a review of Katz et al.\ (2017) and S\"alzer--Lange (2023), (ii) a direct reduction from \ilp{} feasibility, and (iii) a graph reduction from \vcover{} that keeps every weight a small constant.
-Studying all three side by side deepens our understanding of \nnvprob{}, tying worst-case hardness to SAT/SMT case splitting, MILP integrality gaps, and triangle LP relaxations in Branch-and-Bound verifiers.
-Each reduction includes a complete proof, a 1-hidden-layer single-output collapse, network diagrams, and a worked numerical example contrasting binary witnesses against fractional LP points.
-We also mechanize the 1-hidden-layer \nnvprob{} model, the tent lemma, and the multi-output and single-output forms of all three reductions in zero-dependency \lean{} (1,044 lines, 45 theorems, zero \texttt{sorry}).
+% Using this gadget, we give three polynomial-time reductions into 1-hidden-layer ReLU networks: (i) a clean \tsat{} reduction alongside a review of Katz et al.\ (2017) and S\"alzer--Lange (2023), (ii) a direct reduction from \ilp{} feasibility, and (iii) a graph reduction from \vcover{} that keeps every weight a small constant.
+% Studying all three side by side deepens our understanding of \nnvprob{}, tying worst-case hardness to SAT/SMT case splitting, MILP integrality gaps, and triangle LP relaxations in Branch-and-Bound verifiers.
+% Each reduction includes a complete proof, a 1-hidden-layer single-output collapse, network diagrams, and a worked numerical example contrasting binary witnesses against fractional LP points.
+% We also mechanize the 1-hidden-layer \nnvprob{} model, the tent lemma, and the multi-output and single-output forms of all three reductions in zero-dependency \lean{} (1,044 lines, 45 theorems, zero \texttt{sorry}).
+Using this single gadget, we give three polynomial-time reductions into 1-hidden-layer ReLU networks, each yielding strong $\NP$-completeness: (i) a close variant of S\"alzer and Lange's \tsat{} reduction alongside a review of Katz et al.\ (2017) and S\"alzer--Lange (2023), (ii) a direct reduction from \ilp{} feasibility, and (iii) a graph reduction from \vcover{} with small constant weights.
+Each reduction comes with a complete proof, a 1-hidden-layer single-output collapse, network diagrams, and a worked numerical example contrasting binary witnesses against fractional LP points.
+Comparing all three reductions ties worst-case \nnvprob{} hardness to SAT/SMT case splitting, MILP integrality gaps, and the looseness of triangle LP relaxations in Branch-and-Bound verifiers.
+Finally, we mechanize the 1-hidden-layer unit-box \nnvprob{} model, the tent lemma, and both multi-output and single-output forms of all three reductions in zero-dependency \lean{} (1,044 lines, 45 theorems, zero \texttt{sorry}).
 \end{abstract}
 
 \section{Introduction}\label{sec:intro}
@@ -144,42 +152,65 @@ Testing over finite datasets can uncover bugs, but it cannot prove safety across
 Neural network verification (NNV) closes this gap.
 We encode a trained network $N$ and a specification $\phi_{\text{in}} \implies \phi_{\text{out}}$ as a formal satisfiability query, which returns either a proof of safety (\texttt{unsat}) or a concrete counterexample (\texttt{sat}).
 
+% A foundational result in NNV is that verifying feedforward networks with ReLU activations ($\relu{x} = \max(0, x)$) is $\NP$-complete~\cite{katz2017reluplex,salzer2023reachability}.
+% Here ReLU simply zeros out negative numbers and keeps positive ones unchanged.
+% At a high level, we view a trained network as a program built from affine (linear) transformations and ReLU branches.
+% Linear layers alone can be verified in polynomial time via linear programming (LP), so the ReLU branches are the exact source of hardness.
+% This complexity barrier shapes modern verifiers such as \crown{}~\cite{wang2021beta} and \tool{}~\cite{duong2025neuralsat}.
+% In the annual Verification of Neural Networks Competition (VNN-COMP)~\cite{kaulen20256thinternationalverificationneural,ladner2026seventh}, top tools pair fast abstractions~\cite{singh2019abstract} with exponential Branch-and-Bound (BaB) search over ReLU states.
 A foundational result in NNV is that verifying feedforward networks with ReLU activations ($\relu{x} = \max(0, x)$) is $\NP$-complete~\cite{katz2017reluplex,salzer2023reachability}.
-Here ReLU simply zeros out negative numbers and keeps positive ones unchanged.
-At a high level, we view a trained network as a program built from affine (linear) transformations and ReLU branches.
-Linear layers alone can be verified in polynomial time via linear programming (LP), so the ReLU branches are the exact source of hardness.
-This complexity barrier shapes modern verifiers such as \crown{}~\cite{wang2021beta} and \tool{}~\cite{duong2025neuralsat}.
-In the annual Verification of Neural Networks Competition (VNN-COMP)~\cite{kaulen20256thinternationalverificationneural,ladner2026seventh}, top tools pair fast abstractions~\cite{singh2019abstract} with exponential Branch-and-Bound (BaB) search over ReLU states.
+We view a trained network as a numerical program built from affine (linear) transformations and ReLU branches that zero out negative values.
+Linear layers alone can be verified in polynomial time via linear programming (LP), so the ReLU branches are the source of worst-case hardness.
+This complexity barrier shapes modern verifiers such as \crown{}~\cite{wang2021beta} and \tool{}~\cite{duong2025neuralsat}, which pair fast abstractions~\cite{singh2019abstract} with exponential Branch-and-Bound (BaB) search over ReLU states in the annual Verification of Neural Networks Competition (VNN-COMP)~\cite{kaulen20256thinternationalverificationneural,ladner2026seventh}.
 
-Despite the importance of this result, existing $\NP$-completeness proofs for NNV are easy to misread or get wrong.
-Katz et al.~\cite{katz2017reluplex} gave the classic \tsat{} reduction in the \reluplex{} paper.
-However, S\"alzer and Lange~\cite{salzer2021reachability,salzer2023reachability} later found subtle flaws in both its variable encoding (which let fractional ``phantom'' inputs such as $0.5$ fool clauses) and its $\NP$-membership witness-size sketch.
+% Despite the importance of this result, existing $\NP$-completeness proofs for NNV are easy to misread or get wrong.
+% Katz et al.~\cite{katz2017reluplex} gave the classic \tsat{} reduction in the \reluplex{} paper.
+% However, S\"alzer and Lange~\cite{salzer2021reachability,salzer2023reachability} later found subtle flaws in both its variable encoding (which let fractional ``phantom'' inputs such as $0.5$ fool clauses) and its $\NP$-membership witness-size sketch.
 % They also report that a later journal version of \reluplex{}~\cite{katz2022reluplex} repairs the variable encoding.
-The journal version of \reluplex{}~\cite{katz2022reluplex} repairs the variable encoding but keeps the original membership argument.
-Moreover, \tsat{} is not always the cleanest bridge into NNV: encoding logical clauses takes extra literal arithmetic, whereas optimization and graph problems (e.g., \ilp{} and \vcover{}) map directly onto affine layers.
+% The journal version of \reluplex{}~\cite{katz2022reluplex} repairs the variable encoding but keeps the original membership argument.
+% Moreover, \tsat{} is not always the cleanest bridge into NNV: encoding logical clauses takes extra literal arithmetic, whereas optimization and graph problems (e.g., \ilp{} and \vcover{}) map directly onto affine layers.
+Despite its central role in NNV, $\NP$-completeness has proved subtle to establish cleanly.
+Katz et al.~\cite{katz2017reluplex} gave the classic \tsat{} reduction in the \reluplex{} paper, but S\"alzer and Lange~\cite{salzer2021reachability,salzer2023reachability} later found flaws in both its variable encoding (which let fractional ``phantom'' inputs such as $0.5$ fool clauses) and its $\NP$-membership witness-size sketch.
+The journal version of \reluplex{}~\cite{katz2022reluplex} repairs the variable encoding but keeps the original membership argument, while S\"alzer and Lange~\cite{salzer2023reachability} repair both and give a 1-hidden-layer \tsat{} reduction.
+Separately, Weng et al.~\cite{weng2018towards} reduced from \textsc{Set-Cover} to prove hardness of approximating minimum $\ell_1$ adversarial distortion.
 
-More importantly, reducing from three structurally different $\NP$-complete problems helps us understand \nnvprob{} from complementary angles.
-A \tsat{} reduction exposes the Boolean-decision structure of unstable ReLUs, explaining why complete verifiers borrow Satisfiability Modulo Theories (SMT) methods such as case splitting (DPLL(T))~\cite{katz2017reluplex} and conflict learning (CDCL)~\cite{duong2025neuralsat}.
-A \ilp{} reduction exposes the gap between fractional and binary solutions (the integrality gap), mirroring Mixed-Integer Linear Programming (MILP) encodings~\cite{tjeng2019evaluating} and LP bounds in BaB verifiers~\cite{wang2021beta}.
+% More importantly, reducing from three structurally different $\NP$-complete problems helps us understand \nnvprob{} from complementary angles.
+% A \tsat{} reduction exposes the Boolean-decision structure of unstable ReLUs, explaining why complete verifiers borrow Satisfiability Modulo Theories (SMT) methods such as case splitting (DPLL(T))~\cite{katz2017reluplex} and conflict learning (CDCL)~\cite{duong2025neuralsat}.
+% A \ilp{} reduction exposes the gap between fractional and binary solutions (the integrality gap), mirroring Mixed-Integer Linear Programming (MILP) encodings~\cite{tjeng2019evaluating} and LP bounds in BaB verifiers~\cite{wang2021beta}.
 % Finally, a \vcover{} reduction gives a visual graph view of sparse constraints and global budgets, while proving \emph{strong} $\NP$-completeness with small constant weights in $\{-2, 0, 1\}$.
-Finally, a \vcover{} reduction gives a visual graph view of sparse constraints and global budgets, using only constant weights in $\{-2, 0, 1\}$.
+% Finally, a \vcover{} reduction gives a visual graph view of sparse constraints and global budgets, using only constant weights in $\{-2, 0, 1\}$.
+Building on S\"alzer and Lange's 1-hidden-layer construction, we present a unified treatment of \nnvprob{} $\NP$-completeness across three structurally different source problems (\tsat{}, \ilp{}, and \vcover{}).
+A \tsat{} reduction exposes the Boolean-decision structure of unstable ReLUs, linking complete verifiers to Satisfiability Modulo Theories (SMT) methods such as case splitting (DPLL(T))~\cite{katz2017reluplex} and conflict learning (CDCL)~\cite{duong2025neuralsat}.
+A \ilp{} reduction exposes the integrality gap between fractional and binary points, mirroring Mixed-Integer Linear Programming (MILP) encodings~\cite{tjeng2019evaluating} and LP bounds in BaB verifiers~\cite{wang2021beta}.
+A \vcover{} reduction provides a visual graph view of sparse constraints and a global budget with constant weights in $\{-2, 0, 1\}$, alongside the strong $\NP$-completeness already obtained from \tsat{} and \ilp{}.
 
-In this paper, we present a unified, accessible treatment of \nnvprob{} $\NP$-completeness built around one simple gadget.
+% In this paper, we present a unified, accessible treatment of \nnvprob{} $\NP$-completeness built around one simple gadget.
+% Specifically, we make four contributions:
+% \begin{itemize}
+%   \item \textbf{Membership and discretization (\autoref{sec:prelim}--\autoref{sec:tent}):} We give a self-contained $\NP$-membership proof and a piecewise-linear \emph{tent} gadget that forces continuous inputs in $[0, 1]^n$ to be binary $\{0, 1\}^n$. It is a variant of the S\"alzer--Lange Boolean gadget that needs one unstable ReLU per variable instead of two.
+%   \item \textbf{Three unified 1-hidden-layer reductions (\autoref{sec:3sat}--\autoref{sec:vc}):} We prove polynomial-time reductions from \tsat{}, \ilp{}, and \vcover{}, each paired with diagrams, worked numerical examples, and a 1-hidden-layer single-output collapse.
+%   \item \textbf{Connection to practical BaB verifiers (\autoref{sec:comparison}):} We compare all three reductions and show algebraically why triangle LP relaxations collapse the tent penalty and how branching on one ReLU restores binary values.
+%   \item \textbf{Zero-dependency \lean{} mechanization (\autoref{sec:lean}):} We formalize 1-hidden-layer networks over the unit box, the tent lemma, and all three reductions in both multi-output and single-output form in pure \lean{}~\cite{demoura2021lean4}.
+% \end{itemize}
+What is new here is a single-unstable-ReLU variant of the discretization gadget, a unified multi-output and single-output treatment of all three reductions with worked examples, an explicit analysis of how triangle LP relaxations interact with the gadget, and a zero-dependency \lean{} mechanization.
 Specifically, we make four contributions:
 \begin{itemize}
-  \item \textbf{Membership and discretization (\autoref{sec:prelim}--\autoref{sec:tent}):} We give a self-contained $\NP$-membership proof and a piecewise-linear \emph{tent} gadget that forces continuous inputs in $[0, 1]^n$ to be binary $\{0, 1\}^n$. It is a variant of the S\"alzer--Lange Boolean gadget that needs one unstable ReLU per variable instead of two.
-  \item \textbf{Three unified 1-hidden-layer reductions (\autoref{sec:3sat}--\autoref{sec:vc}):} We prove polynomial-time reductions from \tsat{}, \ilp{}, and \vcover{}, each paired with diagrams, worked numerical examples, and a 1-hidden-layer single-output collapse.
-  \item \textbf{Connection to practical BaB verifiers (\autoref{sec:comparison}):} We compare all three reductions and show algebraically why triangle LP relaxations collapse the tent penalty and how branching on one ReLU restores binary values.
-  \item \textbf{Zero-dependency \lean{} mechanization (\autoref{sec:lean}):} We formalize 1-hidden-layer networks over the unit box, the tent lemma, and all three reductions in both multi-output and single-output form in pure \lean{}~\cite{demoura2021lean4}.
+  \item \textbf{Membership and tent discretization (\autoref{sec:prelim}--\autoref{sec:tent}):} We give a self-contained $\NP$-membership proof and a piecewise-linear \emph{tent} gadget that forces continuous inputs in $[0, 1]^n$ to be binary $\{0, 1\}^n$.
+  It adapts the S\"alzer--Lange Boolean gadget to use one unstable ReLU per variable instead of two.
+  \item \textbf{Three unified 1-hidden-layer reductions (\autoref{sec:3sat}--\autoref{sec:vc}):} We prove polynomial-time reductions from \tsat{} (a close variant of S\"alzer and Lange's Theorem~4.2, with a single-output form essentially matching their Theorem~4.1), \ilp{}, and \vcover{}, each with network diagrams, worked numerical examples, and a 1-hidden-layer single-output collapse.
+  \item \textbf{Connection to practical BaB verifiers (\autoref{sec:comparison}):} We compare all three reductions and show algebraically why triangle LP relaxations collapse the tent penalty to zero and how branching on one ReLU forces its variable to be binary.
+  \item \textbf{Zero-dependency \lean{} mechanization (\autoref{sec:lean}):} We formalize 1-hidden-layer networks over $[0, 1]^n$ with rational arithmetic and $\le 0$ output constraints, the tent lemma, and both output forms of all three reductions in pure \lean{}~\cite{demoura2021lean4}.
 \end{itemize}
 
 \section{Preliminaries and Membership in \texorpdfstring{$\NP$}{NP}}\label{sec:prelim}
 
-At a high level, we view a trained feedforward neural network as a numerical program that alternates between two steps: affine (linear) transformations $Wx + b$ and non-linear ReLU activations $\relu{z} = \max(0, z)$.
-Linear steps alone are easy to analyze because a system of linear inequalities can be solved in polynomial time via LP.
-Each ReLU neuron, however, introduces a two-way branch (\code{if} $z \ge 0$ \code{then} $z$ \code{else} $0$).
-Composing many ReLUs therefore splits the input space into exponentially many linear regions.
-Below, we formalize this network model and the verification decision problem in the standard rational-parameter VNN-COMP setting~\cite{kaulen20256thinternationalverificationneural}.
+% At a high level, we view a trained feedforward neural network as a numerical program that alternates between two steps: affine (linear) transformations $Wx + b$ and non-linear ReLU activations $\relu{z} = \max(0, z)$.
+% Linear steps alone are easy to analyze because a system of linear inequalities can be solved in polynomial time via LP.
+% Each ReLU neuron, however, introduces a two-way branch (\code{if} $z \ge 0$ \code{then} $z$ \code{else} $0$).
+% Composing many ReLUs therefore splits the input space into exponentially many linear regions.
+% Below, we formalize this network model and the verification decision problem in the standard rational-parameter VNN-COMP setting~\cite{kaulen20256thinternationalverificationneural}.
+We now formalize the feedforward network model and the verification decision problem in the standard rational-parameter VNN-COMP setting~\cite{kaulen20256thinternationalverificationneural}.
+Each ReLU neuron $\relu{z} = \max(0, z)$ introduces a two-way branch (\code{if} $z \ge 0$ \code{then} $z$ \code{else} $0$), so composing many ReLUs can partition the input space into exponentially many linear regions.
 
 \begin{definition}[Feedforward ReLU Network]\label{def:fnn}
 A feedforward ReLU network $N : \mathbb{R}^n \to \mathbb{R}^m$ with $L \ge 1$ hidden layers is defined by rational weight matrices $W^{(\ell)} \in \mathbb{Q}^{d_\ell \times d_{\ell-1}}$ and bias vectors $b^{(\ell)} \in \mathbb{Q}^{d_\ell}$ for $\ell = 1, \dots, L+1$ (with $d_0 = n$ and $d_{L+1} = m$).
@@ -190,8 +221,10 @@ h^{(\ell)} = \relu{W^{(\ell)} h^{(\ell-1)} + b^{(\ell)}} \quad (\ell = 1, \dots,
 where $\relu{\cdot}$ is applied element-wise, i.e., $\relu{z}_j = \max(0, z_j)$.
 \end{definition}
 
-In simpler terms, the network starts from $x = h^{(0)}$ and repeats two operations at each hidden layer: apply an affine map $W^{(\ell)} h^{(\ell-1)} + b^{(\ell)}$, then zero out negative entries via ReLU.
-After the last hidden layer, one final linear step (with no ReLU) produces the output vector $N(x)$.
+% In simpler terms, the network starts from $x = h^{(0)}$ and repeats two operations at each hidden layer: apply an affine map $W^{(\ell)} h^{(\ell-1)} + b^{(\ell)}$, then zero out negative entries via ReLU.
+% After the last hidden layer, one final linear step (with no ReLU) produces the output vector $N(x)$.
+Starting from $x = h^{(0)}$, each hidden layer applies an affine map $W^{(\ell)} h^{(\ell-1)} + b^{(\ell)}$ and then zeros out negative entries via ReLU.
+After the last hidden layer, one final affine layer (with no ReLU) produces the output vector $N(x)$.
 We restrict weights and biases to rational numbers ($\mathbb{Q}$) because finite-precision trained networks (e.g., floating-point or quantized models in VNN-COMP) always have rational parameters.
 
 \begin{definition}[The \nnvprob{} Decision Problem]\label{def:nnv}
@@ -199,17 +232,22 @@ An instance of \nnvprob{} consists of a feedforward ReLU network $N : \mathbb{R}
 The problem asks whether there exists an input $x \in \mathbb{R}^n$ such that $\phi_{\text{in}}(x)$ and $\psi_{\text{out}}(N(x))$ both hold.
 \end{definition}
 
-Here, a \emph{polyhedral} region is simply the set of points satisfying a finite list of linear inequalities (e.g., an input box $0 \le x_i \le 1$ or an output threshold $y_1 \le 0$).
-In other words, \nnvprob{} searches for a counterexample.
-For example, to prove that a network always outputs a safe score $y > 0$ on $[0, 1]^n$, we set $\psi_{\text{out}}$ to the unsafe condition $y \le 0$ and ask whether any violating input $x$ exists.
+% Here, a \emph{polyhedral} region is simply the set of points satisfying a finite list of linear inequalities (e.g., an input box $0 \le x_i \le 1$ or an output threshold $y_1 \le 0$).
+% In other words, \nnvprob{} searches for a counterexample.
+% For example, to prove that a network always outputs a safe score $y > 0$ on $[0, 1]^n$, we set $\psi_{\text{out}}$ to the unsafe condition $y \le 0$ and ask whether any violating input $x$ exists.
+Here, a \emph{polyhedral} region is the set of points satisfying a finite list of linear inequalities (e.g., an input box $0 \le x_i \le 1$ or an output threshold $y_1 \le 0$).
+Thus, \nnvprob{} searches for a counterexample: to prove that a network always outputs a safe score $y > 0$ on $[0, 1]^n$, we set $\psi_{\text{out}}$ to the unsafe condition $y \le 0$ and ask whether any violating input $x$ exists.
 The network satisfies $\phi_{\text{in}} \implies \phi_{\text{out}}$ if and only if the \nnvprob{} instance has no solution (\texttt{unsat}).
 
 % Throughout this paper, we measure the bit-size $|I|$ of an instance $I = (N, \phi_{\text{in}}, \psi_{\text{out}})$ by the binary encoding length of all rational weights, biases, and inequality coefficients.
-We measure $|I|$ by the binary length of the network and both specifications, including their dimensions and all matrix and vector entries, even zeros.
-We encode each rational by a signed numerator and a positive denominator in binary.
-For the source problems, we list variables and clauses, ILP variables and dense rows, or vertices and edges explicitly.
-Thus the source length bounds $n$ even when some variables never occur or some vertices are isolated.
-Polynomial time therefore means polynomial in the number of bits needed to write down $I$.
+% We measure $|I|$ by the binary length of the network and both specifications, including their dimensions and all matrix and vector entries, even zeros.
+% We encode each rational by a signed numerator and a positive denominator in binary.
+% For the source problems, we list variables and clauses, ILP variables and dense rows, or vertices and edges explicitly.
+% Thus the source length bounds $n$ even when some variables never occur or some vertices are isolated.
+% Polynomial time therefore means polynomial in the number of bits needed to write down $I$.
+We measure the bit-size $|I|$ of an instance $I = (N, \phi_{\text{in}}, \psi_{\text{out}})$ by the binary length of the network and both specifications, including their dimensions and all matrix and vector entries (even zeros), encoding each rational as a signed numerator and a positive denominator in binary.
+For the source problems, we list variables and clauses, ILP variables and dense rows, or vertices and edges explicitly, so the source length bounds $n$ even when some variables never occur or some vertices are isolated.
+Polynomial time therefore means polynomial in the number of bits needed to write down an instance.
 
 To prove that \nnvprob{} is $\NP$-complete, we must show both membership in $\NP$ (\autoref{thm:in-np}) and $\NP$-hardness (\autoref{sec:3sat}--\autoref{sec:vc}).
 At first glance, $\NP$ membership may look trivial: just guess a counterexample $x \in \mathbb{R}^n$ and evaluate $N(x)$.
@@ -244,10 +282,13 @@ Since $\bigcup_{\sigma \in \{0,1\}^H} \{v \mid M_\sigma v \le d_\sigma\}$ covers
 Hence \nnvprob{} is in $\NP$.
 \end{proof}
 
-Notice two payoffs of~\autoref{thm:in-np}.
+% Notice two payoffs of~\autoref{thm:in-np}.
 % First, it fills the witness-size gap noted by S\"alzer and Lange~\cite{salzer2023reachability}, since guessing $x \in \mathbb{R}^n$ directly fails to prove that a short rational witness exists.
+% First, it gives the polynomial witness bound missing from the original proof~\cite{katz2017reluplex}, which S\"alzer and Lange~\cite{salzer2023reachability} also establish.
+% Second, it shows that feasibility over $\mathbb{R}^n$ and $\mathbb{Q}^n$ coincide for rational-parameter ReLU networks, which directly justifies using exact rationals (\code{Rat}) in our \lean{} proofs (\autoref{sec:lean}).
+\autoref{thm:in-np} yields two useful consequences.
 First, it gives the polynomial witness bound missing from the original proof~\cite{katz2017reluplex}, which S\"alzer and Lange~\cite{salzer2023reachability} also establish.
-Second, it shows that feasibility over $\mathbb{R}^n$ and $\mathbb{Q}^n$ coincide for rational-parameter ReLU networks, which directly justifies using exact rationals (\code{Rat}) in our \lean{} proofs (\autoref{sec:lean}).
+Second, it shows that feasibility over $\mathbb{R}^n$ and $\mathbb{Q}^n$ coincide for rational-parameter ReLU networks, which justifies using exact rationals (\code{Rat}) in our \lean{} proofs (\autoref{sec:lean}).
 
 \section{The Unified Building Block: The Tent Discretization Gadget}\label{sec:tent}
 
@@ -262,13 +303,16 @@ Starting from the rising line $y = x$, we bend its slope down from $+1$ to $-1$ 
 g(x) \;=\; x - 2\,\relu{x - \tfrac{1}{2}} \;=\; \relu{x} - 2\,\relu{x - \tfrac{1}{2}}.
 \end{equation}
 
-Checking the two halves of $[0, 1]$ makes this tent shape immediate:
-\begin{itemize}
-  \item \textbf{Left half ($0 \le x \le \frac{1}{2}$):} Here $x - \frac{1}{2} \le 0$, so the ReLU outputs $0$ and $g(x) = x$, rising from $0$ up to $\frac{1}{2}$.
-  \item \textbf{Right half ($\frac{1}{2} < x \le 1$):} Here the ReLU turns on and subtracts $2x - 1$, flipping the slope to $-1$.
-  Thus $g(x) = x - (2x - 1) = 1 - x$, falling symmetrically from $\frac{1}{2}$ back to $0$.
-\end{itemize}
-In other words, $g(x) = \min(x, 1 - x)$ is exactly the distance from $x$ to the closer of $\{0, 1\}$.
+% Checking the two halves of $[0, 1]$ makes this tent shape immediate:
+% \begin{itemize}
+%   \item \textbf{Left half ($0 \le x \le \frac{1}{2}$):} Here $x - \frac{1}{2} \le 0$, so the ReLU outputs $0$ and $g(x) = x$, rising from $0$ up to $\frac{1}{2}$.
+%   \item \textbf{Right half ($\frac{1}{2} < x \le 1$):} Here the ReLU turns on and subtracts $2x - 1$, flipping the slope to $-1$.
+%   Thus $g(x) = x - (2x - 1) = 1 - x$, falling symmetrically from $\frac{1}{2}$ back to $0$.
+% \end{itemize}
+% In other words, $g(x) = \min(x, 1 - x)$ is exactly the distance from $x$ to the closer of $\{0, 1\}$.
+On the left half ($0 \le x \le \frac{1}{2}$), the ReLU outputs $0$ and $g(x) = x$, rising from $0$ to $\frac{1}{2}$.
+On the right half ($\frac{1}{2} < x \le 1$), the ReLU turns on and subtracts $2x - 1$, so $g(x) = 1 - x$, falling symmetrically back to $0$.
+Thus $g(x) = \min(x, 1 - x)$ equals the distance from $x$ to the closer endpoint in $\{0, 1\}$.
 
 The second equality in~\autoref{eq:tent} rewrites $x$ as $\relu{x}$ so the gadget fits in a pure feedforward network (\autoref{def:fnn}) with no skip connections.
 Since the input box enforces $x_i \ge 0$, we have $\relu{x_i} = x_i$ everywhere on $[0, 1]$.
@@ -276,9 +320,10 @@ A pass-through neuron $h_i^+ = \relu{x_i}$ therefore carries $x_i$ unchanged int
 \begin{equation}\label{eq:tent-neurons}
 h_i^+ = \relu{x_i}, \qquad h_i^- = \relu{x_i - \tfrac{1}{2}}, \qquad g(x_i) = h_i^+ - 2 h_i^-.
 \end{equation}
-Notice how cleanly the two hidden neurons split the work.
-The neuron $h_i^+$ is always active on $[0, 1]$ and acts purely as a linear wire that never branches.
-Meanwhile, $h_i^-$ is the \emph{only} non-linear (unstable) ReLU, introducing a single bend at $x_i = \frac{1}{2}$.
+% Notice how cleanly the two hidden neurons split the work.
+% The neuron $h_i^+$ is always active on $[0, 1]$ and acts purely as a linear wire that never branches.
+% Meanwhile, $h_i^-$ is the \emph{only} non-linear (unstable) ReLU, introducing a single bend at $x_i = \frac{1}{2}$.
+The two hidden neurons split the work cleanly: $h_i^+$ is always active on $[0, 1]$ and acts as a linear wire that never branches, while $h_i^-$ is the only unstable ReLU, introducing a single bend at $x_i = \frac{1}{2}$.
 
 \begin{figure}[htb]
 \centering
@@ -328,7 +373,10 @@ Meanwhile, $h_i^-$ is the \emph{only} non-linear (unstable) ReLU, introducing a 
 \end{tikzpicture}
 \caption*{(b) Pure 1-hidden-layer ReLU subnetwork for $g(x_i)$.}
 \end{minipage}
-\caption{The tent discretization gadget (\autoref{eq:tent}). Left: $g(x_i) = \min(x_i, 1 - x_i)$ measures the distance to $\{0, 1\}$, hitting zero exclusively at the binary endpoints (green dots). Right: implementing $g(x_i) = h_i^+ - 2h_i^-$ in one hidden layer with one always-active pass-through neuron $h_i^+$ and one non-linear neuron $h_i^-$.}
+% \caption{The tent discretization gadget (\autoref{eq:tent}). Left: $g(x_i) = \min(x_i, 1 - x_i)$ measures the distance to $\{0, 1\}$, hitting zero exclusively at the binary endpoints (green dots). Right: implementing $g(x_i) = h_i^+ - 2h_i^-$ in one hidden layer with one always-active pass-through neuron $h_i^+$ and one non-linear neuron $h_i^-$.}
+\caption{The tent discretization gadget (\autoref{eq:tent}).
+Left: $g(x_i) = \min(x_i, 1 - x_i)$ measures the distance to $\{0, 1\}$, hitting zero exclusively at the binary endpoints (green dots).
+Right: implementing $g(x_i) = h_i^+ - 2h_i^-$ in one hidden layer with one always-active pass-through neuron $h_i^+$ and one unstable ReLU neuron $h_i^-$.}
 \label{fig:tent}
 \end{figure}
 
@@ -363,8 +411,10 @@ This preserves the hidden layer width and every output under exact real arithmet
 The \lean{} theorem \code{tent\_integer} proves the identity over $\mathbb{Q}$.
 \end{remark}
 
-Notice a second practical payoff of~\autoref{eq:tent-neurons}: the pass-through neurons $h_1^+, \dots, h_n^+$ already hold the exact values $x_1, \dots, x_n$ inside the hidden layer.
-We can therefore compute any linear constraint on $x$ (e.g., a SAT clause sum, an ILP row, or a graph edge constraint) directly in the output layer with \emph{zero} extra hidden layers.
+% Notice a second practical payoff of~\autoref{eq:tent-neurons}: the pass-through neurons $h_1^+, \dots, h_n^+$ already hold the exact values $x_1, \dots, x_n$ inside the hidden layer.
+% We can therefore compute any linear constraint on $x$ (e.g., a SAT clause sum, an ILP row, or a graph edge constraint) directly in the output layer with \emph{zero} extra hidden layers.
+A second payoff of~\autoref{eq:tent-neurons} is that the pass-through neurons $h_1^+, \dots, h_n^+$ already carry the exact values $x_1, \dots, x_n$ inside the hidden layer.
+We can therefore compute any linear constraint on $x$ (e.g., a SAT clause sum, an ILP row, or a graph edge constraint) directly in the output layer with no extra hidden layers.
 
 \section{Reduction I: \tsat{} to \nnvprob{}}\label{sec:3sat}
 
@@ -372,9 +422,11 @@ We first review the classic \tsat{} reductions by Katz et al.~\cite{katz2017relu
 
 \subsection{Review of Katz et al.\ (2017) and S\"alzer--Lange (2023)}\label{sec:3sat-review}
 
-An instance of \tsat{}~\cite{cook1971complexity,karp1972reducibility} is a propositional formula in conjunctive normal form, $\Phi = \bigwedge_{j=1}^k C_j$, over Boolean variables $x_1, \dots, x_n$, where each clause $C_j = (\ell_{j,1} \lor \ell_{j,2} \lor \ell_{j,3})$ is a disjunction of three literals ($\ell \in \{x_i, \neg x_i\}$).
-In simpler terms, $\Phi$ is an AND of $k$ clauses, each an OR of three literals.
-We ask whether some \texttt{true}/\texttt{false} assignment makes at least one literal true in every clause.
+% An instance of \tsat{}~\cite{cook1971complexity,karp1972reducibility} is a propositional formula in conjunctive normal form, $\Phi = \bigwedge_{j=1}^k C_j$, over Boolean variables $x_1, \dots, x_n$, where each clause $C_j = (\ell_{j,1} \lor \ell_{j,2} \lor \ell_{j,3})$ is a disjunction of three literals ($\ell \in \{x_i, \neg x_i\}$).
+% In simpler terms, $\Phi$ is an AND of $k$ clauses, each an OR of three literals.
+% We ask whether some \texttt{true}/\texttt{false} assignment makes at least one literal true in every clause.
+An instance of \tsat{}~\cite{cook1971complexity,karp1972reducibility} is a propositional formula in conjunctive normal form, $\Phi = \bigwedge_{j=1}^k C_j$, over Boolean variables $x_1, \dots, x_n$, where each clause $C_j = (\ell_{j,1} \lor \ell_{j,2} \lor \ell_{j,3})$ is a disjunction (OR) of three literals ($\ell \in \{x_i, \neg x_i\}$).
+The decision problem asks whether some \texttt{true}/\texttt{false} assignment makes at least one literal true in every clause.
 
 In the appendix of the \reluplex{} paper, Katz et al.~\cite{katz2017reluplex} sketched a polynomial-time reduction from \tsat{} to \nnvprob{} using three separate subnetwork gadgets:
 \begin{enumerate}
@@ -384,7 +436,8 @@ In the appendix of the \reluplex{} paper, Katz et al.~\cite{katz2017reluplex} sk
 \end{enumerate}
 
 \paragraph{The Phantom-Solution Pitfall}
-S\"alzer and Lange~\cite{salzer2021reachability,salzer2023reachability} showed that translating Boolean logic into continuous real arithmetic is surprisingly fragile.
+% S\"alzer and Lange~\cite{salzer2021reachability,salzer2023reachability} showed that translating Boolean logic into continuous real arithmetic is surprisingly fragile.
+S\"alzer and Lange~\cite{salzer2021reachability,salzer2023reachability} showed that translating Boolean logic into continuous real arithmetic is fragile.
 Without an exact penalty forbidding fractional inputs, half-true literals can pool their weight to mimic a satisfied clause.
 For example, consider $C_1 = (x_1 \lor \neg x_2 \lor x_3)$ encoded as $s_1 = x_1 + (1 - x_2) + x_3 \ge 1$.
 At $(x_1, x_2, x_3) = (0.5, 1, 0.5)$, we get $s_1 = 0.5 + 0 + 0.5 = 1$, passing $s_1 \ge 1$ even though neither $x_1$ nor $x_3$ is actually true.
@@ -395,24 +448,31 @@ The original variable gadget does not prevent this.
 Katz et al.\ compute $\relu{\epsilon - x_i} + \relu{x_i - 1 + \epsilon}$ for a small $\epsilon > 0$ and require the result to lie in $[0, \epsilon]$, intending to force $x_i$ close to $0$ or $1$.
 At $x_i = 0.5$, however, both terms are $0$, so the check passes.
 Setting every input to $0.5$ then makes every clause gadget output exactly $1$, so the network accepts \emph{every} 3-CNF formula, satisfiable or not.
-The journal version~\cite{katz2022reluplex} fixes this by requiring the result to lie in $[\frac{\epsilon}{2}, \epsilon]$ instead, which holds on $[0, 1]$ exactly when $x_i \le \frac{\epsilon}{2}$ or $x_i \ge 1 - \frac{\epsilon}{2}$.
+% The journal version~\cite{katz2022reluplex} fixes this by requiring the result to lie in $[\frac{\epsilon}{2}, \epsilon]$ instead, which holds on $[0, 1]$ exactly when $x_i \le \frac{\epsilon}{2}$ or $x_i \ge 1 - \frac{\epsilon}{2}$.
+The journal version~\cite{katz2022reluplex} fixes this variable gadget by requiring the result to lie in $[\frac{\epsilon}{2}, \epsilon]$ instead (which holds on $[0, 1]$ exactly when $x_i \le \frac{\epsilon}{2}$ or $x_i \ge 1 - \frac{\epsilon}{2}$), though it leaves the original $\NP$-membership argument unchanged.
 
-S\"alzer and Lange repaired both the $\NP$-membership proof (via rational LP solutions, as in~\autoref{thm:in-np}) and the \tsat{} reduction.
+% S\"alzer and Lange repaired both the $\NP$-membership proof (via rational LP solutions, as in~\autoref{thm:in-np}) and the \tsat{} reduction.
 % They also proved that reachability stays $\NP$-complete for one hidden layer with weights in $\{-1, 0, 1\}$.
-They also proved two hardness results for restricted networks.
-Reachability stays $\NP$-hard for networks with one hidden layer and one output (their Theorem~4.1).
-Separately, it stays $\NP$-hard when all weights and biases lie in $\{-c, 0, d\}$ for any fixed positive rationals $c$ and $d$ (their Theorem~4.7, which uses eight layers).
+% They also proved two hardness results for restricted networks.
+% Reachability stays $\NP$-hard for networks with one hidden layer and one output (their Theorem~4.1).
+% Separately, it stays $\NP$-hard when all weights and biases lie in $\{-c, 0, d\}$ for any fixed positive rationals $c$ and $d$ (their Theorem~4.7, which uses eight layers).
+S\"alzer and Lange~\cite{salzer2023reachability} repaired both the $\NP$-membership proof (via rational LP solutions, as in~\autoref{thm:in-np}) and the \tsat{} reduction.
+They also established two separate hardness results for restricted architectures: reachability remains $\NP$-hard for networks with one hidden layer and one output (their Theorem~4.1), and separately remains $\NP$-hard for eight-layer networks whose weights and biases lie in $\{-c, 0, d\}$ for any fixed positive rationals $c$ and $d$ (their Theorem~4.7).
 
 \subsection{Clean 1-Hidden-Layer \tsat{} Reduction}\label{sec:3sat-clean}
 
-At a high level, our reduction splits the work into two jobs inside one hidden layer.
-First, output $y_0$ sums the tent penalties so every continuous input $x_i \in [0, 1]$ must take a Boolean value ($0$ for \texttt{false}, $1$ for \texttt{true}).
-Second, each clause output $y_j$ sums the arithmetic values of its three literals ($x_i$ for a positive literal, $1 - x_i$ for a negated literal).
-Once every $x_i$ is binary, clause $C_j$ is satisfied if and only if this sum is at least $1$.
-
-Each positive literal $x_i$ puts weight $+1$ on $h_i^+$, while each negated literal $\neg x_i$ puts weight $-1$ on $h_i^+$ plus $+1$ in the bias.
-Thus the output bias of $y_j$ is simply the number of negated literals in $C_j$.
-Because $h_i^+ = \relu{x_i} = x_i$ on $[0, 1]$, every clause sum is linear in the pass-through neurons $h_i^+$, so we need zero separate OR or AND hidden layers.
+% At a high level, our reduction splits the work into two jobs inside one hidden layer.
+% First, output $y_0$ sums the tent penalties so every continuous input $x_i \in [0, 1]$ must take a Boolean value ($0$ for \texttt{false}, $1$ for \texttt{true}).
+% Second, each clause output $y_j$ sums the arithmetic values of its three literals ($x_i$ for a positive literal, $1 - x_i$ for a negated literal).
+% Once every $x_i$ is binary, clause $C_j$ is satisfied if and only if this sum is at least $1$.
+%
+% Each positive literal $x_i$ puts weight $+1$ on $h_i^+$, while each negated literal $\neg x_i$ puts weight $-1$ on $h_i^+$ plus $+1$ in the bias.
+% Thus the output bias of $y_j$ is simply the number of negated literals in $C_j$.
+% Because $h_i^+ = \relu{x_i} = x_i$ on $[0, 1]$, every clause sum is linear in the pass-through neurons $h_i^+$, so we need zero separate OR or AND hidden layers.
+Our 1-hidden-layer reduction splits the encoding into two sets of linear outputs built on the tent neurons.
+Output $y_0$ sums the tent penalties so every continuous input $x_i \in [0, 1]$ must take a Boolean value ($0$ for \texttt{false}, $1$ for \texttt{true}).
+Each clause output $y_j$ sums the arithmetic values of its three literals ($x_i$ for a positive literal, $1 - x_i$ for a negated literal, read directly from the pass-through neurons $h_i^+$), so once every $x_i$ is binary, clause $C_j$ holds if and only if $y_j \ge 1$.
+Each positive literal $x_i$ puts weight $+1$ on $h_i^+$, while each negated literal $\neg x_i$ puts weight $-1$ on $h_i^+$ and adds $+1$ to the output bias (making the bias of $y_j$ equal to its negated-literal count), so no separate OR or AND hidden layers are needed.
 
 Formally, given $\Phi = \bigwedge_{j=1}^k (\ell_{j,1} \lor \ell_{j,2} \lor \ell_{j,3})$ over $x_1, \dots, x_n$, we build $N_\Phi : \mathbb{R}^n \to \mathbb{R}^{k+1}$:
 \begin{itemize}
@@ -446,20 +506,24 @@ The constraint $y_j \ge 1$ therefore forces at least one literal in $C_j$ to be 
 \end{proof}
 
 \paragraph{Relation to S\"alzer--Lange}
-Our reduction is a close variant of Theorem~4.2 of S\"alzer and Lange~\cite{salzer2023reachability}, which also outputs one literal sum per clause plus one summed discretization penalty.
+% Our reduction is a close variant of Theorem~4.2 of S\"alzer and Lange~\cite{salzer2023reachability}, which also outputs one literal sum per clause plus one summed discretization penalty.
+Our construction is a close variant of Theorem~4.2 of S\"alzer and Lange~\cite{salzer2023reachability}, which likewise outputs one literal sum per clause alongside a summed discretization penalty.
 Their Boolean gadget is
 \[
 \mathit{bool}(x) = \relu{\tfrac{1}{2} - x} + \relu{x - \tfrac{1}{2}} - \tfrac{1}{2},
 \]
 which equals $-g(x)$ on $[0, 1]$.
 % Both of its ReLUs switch phase at $x = \frac{1}{2}$, so a verifier must reason about two unstable neurons per variable.
-Both ReLUs switch phase at $x=1/2$, giving two unstable neurons per variable on $[0,1]$.
-Our gadget replaces one of them with the always-active neuron $h_i^+$, which also carries $x_i$ to the output layer.
+% Both ReLUs switch phase at $x=1/2$, giving two unstable neurons per variable on $[0,1]$.
+% Our gadget replaces one of them with the always-active neuron $h_i^+$, which also carries $x_i$ to the output layer.
+Because both ReLUs in $\mathit{bool}(x)$ switch phase at $x = \frac{1}{2}$, their gadget uses two unstable neurons per variable on $[0, 1]$, whereas our tent replaces one of them with the always-active neuron $h_i^+$ (which also forwards $x_i$ to the output layer).
 
 % The input box $[0, 1]^n$ is needed because $g(x) < 0$ for $x > 1$, so penalties outside the box could cancel each other in the sum $y_0$.
-We restrict each input to $[0,1]$ so that $y_0 \le 0$ forces every coordinate to be binary.
-For $x_i<0$, both tent neurons output zero.
-For $x_i>1$, their contribution $1-x_i$ to $y_0$ is negative and can cancel a positive penalty from a fractional coordinate in $(0,1)$.
+% We restrict each input to $[0,1]$ so that $y_0 \le 0$ forces every coordinate to be binary.
+% For $x_i<0$, both tent neurons output zero.
+% For $x_i>1$, their contribution $1-x_i$ to $y_0$ is negative and can cancel a positive penalty from a fractional coordinate in $(0,1)$.
+Restricting inputs to the unit box $[0, 1]^n$ is essential for $y_0 \le 0$ to enforce binary values.
+When $x_i < 0$, both tent neurons output zero; when $x_i > 1$, their contribution $1 - x_i$ to $y_0$ is negative and can cancel a positive penalty from a fractional coordinate in $(0, 1)$.
 
 \begin{figure}[htb]
 \centering
@@ -526,24 +590,31 @@ y_2 = -h_1^+ + h_2^+ - h_3^+ + 2.
 
 \section{Reduction II: \ilp{} Feasibility to \nnvprob{}}\label{sec:ilp}
 
-Whereas \tsat{} requires translating Boolean negation and disjunction into real arithmetic, \ilp{} feasibility already speaks the native language of neural networks: linear inequalities plus binary variables.
-In simpler terms, a \ilp{} is a standard linear program where every variable is restricted to $\{0, 1\}$ (e.g., yes/no choices such as picking an item or flipping a switch).
-Dropping the binary requirement (allowing $x \in [0, 1]^n$) gives a polynomial-time LP, while enforcing $x_i \in \{0, 1\}$ makes the problem $\NP$-complete.
-Because a network's affine layer computes $Ax - b$ directly, bridging LP and \ilp{} takes only our tent gadget.
-
-This connection runs both ways.
-We can encode \nnvprob{} into MILP using one binary indicator variable per ReLU~\cite{tjeng2019evaluating}, and conversely, any \ilp{} reduces directly into a 1-hidden-layer ReLU network.
+% Whereas \tsat{} requires translating Boolean negation and disjunction into real arithmetic, \ilp{} feasibility already speaks the native language of neural networks: linear inequalities plus binary variables.
+% In simpler terms, a \ilp{} is a standard linear program where every variable is restricted to $\{0, 1\}$ (e.g., yes/no choices such as picking an item or flipping a switch).
+% Dropping the binary requirement (allowing $x \in [0, 1]^n$) gives a polynomial-time LP, while enforcing $x_i \in \{0, 1\}$ makes the problem $\NP$-complete.
+% Because a network's affine layer computes $Ax - b$ directly, bridging LP and \ilp{} takes only our tent gadget.
+%
+% This connection runs both ways.
+% We can encode \nnvprob{} into MILP using one binary indicator variable per ReLU~\cite{tjeng2019evaluating}, and conversely, any \ilp{} reduces directly into a 1-hidden-layer ReLU network.
+Whereas \tsat{} translates Boolean negation and disjunction into real arithmetic, \ilp{} feasibility is already expressed as linear inequalities over binary variables.
+A \ilp{} is a linear program in which every variable is restricted to $\{0, 1\}$ (e.g., yes/no decisions such as selecting an item or flipping a switch).
+Relaxing $x \in \{0, 1\}^n$ to $x \in [0, 1]^n$ yields a polynomial-time LP, whereas enforcing binary values makes feasibility $\NP$-complete.
+Because an affine layer computes $Ax - b$ directly, bridging LP and \ilp{} requires only the tent gadget; this complements the reverse MILP encoding of \nnvprob{} using one binary indicator variable per ReLU~\cite{tjeng2019evaluating}.
 
 \begin{definition}[\ilp{} Feasibility]\label{def:ilp}
 Given a rational matrix $A \in \mathbb{Q}^{m \times n}$ and vector $b \in \mathbb{Q}^m$, \ilp{} asks whether there exists a binary vector $x \in \{0, 1\}^n$ such that $A x \le b$.
 \end{definition}
 
 % \ilp{} is one of Karp's original 21 $\NP$-complete problems~\cite{karp1972reducibility} and remains strongly $\NP$-complete even when every entry of $A$ lies in $\{-1, 0, 1\}$.
-\ilp{} is one of Karp's original 21 $\NP$-complete problems~\cite{karp1972reducibility}.
-For strong $\NP$-hardness, consider a \vcover{} instance on a simple graph with $n$ vertices and budget $0\le k\le n$ (\autoref{sec:vc}).
-Use one binary variable per vertex, one inequality $-x_u-x_v\le -1$ per edge, and the budget constraint $\sum_v x_v\le k$.
-The feasible vectors are exactly the incidence vectors of covers of size at most $k$.
-Thus even the restriction $A_{r,i}\in\{-1,0,1\}$ and $b_r\in\{-1,k\}$ suffices.
+% \ilp{} is one of Karp's original 21 $\NP$-complete problems~\cite{karp1972reducibility}.
+% For strong $\NP$-hardness, consider a \vcover{} instance on a simple graph with $n$ vertices and budget $0\le k\le n$ (\autoref{sec:vc}).
+% Use one binary variable per vertex, one inequality $-x_u-x_v\le -1$ per edge, and the budget constraint $\sum_v x_v\le k$.
+% The feasible vectors are exactly the incidence vectors of covers of size at most $k$.
+% Thus even the restriction $A_{r,i}\in\{-1,0,1\}$ and $b_r\in\{-1,k\}$ suffices.
+\ilp{} is one of Karp's original 21 $\NP$-complete problems~\cite{karp1972reducibility}, and it remains strongly $\NP$-complete even with small coefficients.
+In particular, a \vcover{} instance on a simple graph with $n$ vertices and budget $0 \le k \le n$ (\autoref{sec:vc}) encodes directly using one binary variable per vertex, one inequality $-x_u - x_v \le -1$ per edge, and the budget constraint $\sum_v x_v \le k$.
+Because the feasible vectors are exactly the incidence vectors of covers of size at most $k$, restricting $A_{r,i} \in \{-1, 0, 1\}$ and $b_r \in \{-1, k\}$ already suffices for strong $\NP$-hardness.
 
 \subsection{1-Hidden-Layer Reduction and Single-Output Collapse}\label{sec:ilp-reduction}
 
@@ -571,11 +642,14 @@ By~\autoref{lem:tent}, $y_0 = G(x) \le 0$ holds if and only if $x \in \{0, 1\}^n
 Combining both equivalences gives an exact bijection between binary solutions of $Ax \le b$ and feasible inputs of $(N_{A,b}, \phi_{\text{in}}, \psi_{\text{out}})$.
 \end{proof}
 
+% Some complexity formulations and benchmarks restrict the network to a single scalar output (e.g., one safety margin $z \le 0$) rather than $m + 1$ outputs.
+% We can collapse all $m + 1$ inequalities into one without losing equivalence.
+% For each row $y_r \le 0$, we use a ReLU neuron $u_r = \relu{y_r}$ to measure its non-negative \emph{violation} ($0$ when satisfied, positive when violated), and then require $z = y_0 + \sum_{r=1}^m u_r \le 0$.
+% In all three of our reductions, each $y_r$ is already affine in the input $x$.
+% We can therefore place $u_1, \dots, u_m$ right inside the first hidden layer alongside the $2n$ tent neurons, keeping a 1-hidden-layer single-output network with zero skip connections.
 Some complexity formulations and benchmarks restrict the network to a single scalar output (e.g., one safety margin $z \le 0$) rather than $m + 1$ outputs.
-We can collapse all $m + 1$ inequalities into one without losing equivalence.
-For each row $y_r \le 0$, we use a ReLU neuron $u_r = \relu{y_r}$ to measure its non-negative \emph{violation} ($0$ when satisfied, positive when violated), and then require $z = y_0 + \sum_{r=1}^m u_r \le 0$.
-In all three of our reductions, each $y_r$ is already affine in the input $x$.
-We can therefore place $u_1, \dots, u_m$ right inside the first hidden layer alongside the $2n$ tent neurons, keeping a 1-hidden-layer single-output network with zero skip connections.
+We can collapse all $m + 1$ inequalities into one without losing equivalence: for each row $y_r \le 0$, a ReLU neuron $u_r = \relu{y_r}$ measures its non-negative \emph{violation} ($0$ when satisfied, positive when violated), and we require $z = y_0 + \sum_{r=1}^m u_r \le 0$.
+Because each $y_r$ is already affine in $x$ across all three reductions, placing $u_1, \dots, u_m$ in the first hidden layer alongside the $2n$ tent neurons preserves a skip-free 1-hidden-layer network.
 
 \begin{corollary}[Single-Output Collapse]\label{cor:single-out}
 Let $y_0 \ge 0$ and $y_1, \dots, y_m \in \mathbb{R}$.
@@ -599,7 +673,8 @@ For a general $L$-layer network, $y_0 \ge 0$ ensures $u_0 = \relu{y_0} = y_0$, f
 
 For \tsat{}, this collapse gives essentially the network in Theorem~4.1 of S\"alzer and Lange~\cite{salzer2023reachability}, which also has one hidden layer, one output, and $2n + k$ ReLUs for $k$ clauses.
 On $[0, 1]^n$, their output $y$ and our output $z$ satisfy $z = \frac{n}{2} - y$, so their constraint $y = \frac{n}{2}$ is our constraint $z \le 0$.
-\autoref{cor:single-out} extends the construction to any set of affine constraints, including those from \ilp{} and \vcover{}.
+% \autoref{cor:single-out} extends the construction to any set of affine constraints, including those from \ilp{} and \vcover{}.
+\autoref{cor:single-out} applies the same collapse to any set of affine constraints, including those from \ilp{} and \vcover{}.
 
 \begin{figure}[htb]
 \centering
@@ -670,18 +745,26 @@ In plain terms, the second row asks us to pick at least two variables, while the
 % Proving strong $\NP$-completeness shows that quantizing a network to small integer weights does not make verification easy.
 %
 % Reducing from \vcover{} proves this result cleanly and gives a visual graph view of verification hardness.
-A problem is \emph{strongly} $\NP$-complete if it stays $\NP$-complete even when every number in the input is polynomially bounded (unlike, e.g., \textsc{Knapsack}, which dynamic programming solves in polynomial time when weights are small).
-The previous two reductions already show that \nnvprob{} is strongly $\NP$-complete.
+% A problem is \emph{strongly} $\NP$-complete if it stays $\NP$-complete even when every number in the input is polynomially bounded (unlike, e.g., \textsc{Knapsack}, which dynamic programming solves in polynomial time when weights are small).
+% The previous two reductions already show that \nnvprob{} is strongly $\NP$-complete.
 % The \tsat{} reduction uses weights in $\{-2, -1, 0, 1\}$ when each clause has distinct variables, and \ilp{} stays hard when the entries of $A$ lie in $\{-1, 0, 1\}$ (\autoref{sec:ilp}).
-For \tsat{}, even with repeated literals, all weights and biases have magnitude at most $3$ and denominator at most $2$.
-For the cover instances of \ilp{} in \autoref{sec:ilp}, the entries of $A$ lie in $\{-1,0,1\}$ and the right-hand sides are $-1$ or $k\le n$.
-The integer tent in \autoref{rem:integer-tent} removes the remaining fractional bias.
-Thus, assuming $\mathsf{P} \neq \NP$, restricting a network to small integer weights and biases does not make exact verification over the reals easy.
+% For \tsat{}, even with repeated literals, all weights and biases have magnitude at most $3$ and denominator at most $2$.
+% For the cover instances of \ilp{} in \autoref{sec:ilp}, the entries of $A$ lie in $\{-1,0,1\}$ and the right-hand sides are $-1$ or $k\le n$.
+% The integer tent in \autoref{rem:integer-tent} removes the remaining fractional bias.
+% Thus, assuming $\mathsf{P} \neq \NP$, restricting a network to small integer weights and biases does not make exact verification over the reals easy.
+%
+% Reducing directly from \vcover{} gives another proof of this result and a visual graph view of verification hardness.
+% In plain terms, think of vertices as guards and edges as hallways: \vcover{} asks whether at most $k$ guards can watch every hallway.
+% Because each edge check touches only two vertices with unit weights, the network uses only constant weights in $\{-2, 0, 1\}$.
+% Weng et al.~\cite{weng2018towards} earlier used the more general \textsc{Set-Cover} problem to show that robustness is hard even to approximate (\autoref{sec:related}).
+A problem is \emph{strongly} $\NP$-complete if it remains $\NP$-complete even when every number in the input is polynomially bounded (unlike, e.g., \textsc{Knapsack}, which dynamic programming solves in polynomial time when weights are small).
+Both earlier reductions already establish strong $\NP$-completeness for \nnvprob{}: our \tsat{} construction uses weights and biases of magnitude at most $3$ and denominator at most $2$ even with repeated literals, while the cover instances of \ilp{} in~\autoref{sec:ilp} use matrix entries in $\{-1, 0, 1\}$ and right-hand sides in $\{-1, k\}$ with $k \le n$.
+Replacing the tent with its integer form (\autoref{rem:integer-tent}) removes the remaining fractional bias, showing that small integer weights and biases do not make exact verification over the reals tractable (assuming $\mathsf{P} \neq \NP$).
 
-Reducing directly from \vcover{} gives another proof of this result and a visual graph view of verification hardness.
-In plain terms, think of vertices as guards and edges as hallways: \vcover{} asks whether at most $k$ guards can watch every hallway.
-Because each edge check touches only two vertices with unit weights, the network uses only constant weights in $\{-2, 0, 1\}$.
-Weng et al.~\cite{weng2018towards} earlier used the more general \textsc{Set-Cover} problem to show that robustness is hard even to approximate (\autoref{sec:related}).
+Reducing directly from \vcover{} gives a third proof of strong $\NP$-completeness together with a visual graph view of sparse constraints and global budgets.
+Thinking of vertices as guards and edges as hallways, \vcover{} asks whether at most $k$ guards can watch every hallway.
+Because each edge check touches only two vertices with unit weights, every weight in the resulting network lies in $\{-2, 0, 1\}$.
+Unlike the \textsc{Set-Cover} reduction of Weng et al.~\cite{weng2018towards}, which proves hardness of approximating minimum $\ell_1$ adversarial distortion (\autoref{sec:related}), our \vcover{} reduction targets exact feasibility in one hidden layer.
 
 \begin{definition}[\vcover{}]\label{def:vc}
 Let $G = (V, E)$ be a simple undirected graph (no self-loops) with $|V| = n$ and $|E| = m$, and let $k \in \{0, \dots, n\}$ be an integer budget.
@@ -789,7 +872,10 @@ Because \vcover{} is strongly $\NP$-complete, every weight in $N_{G,k}$ lies in 
 \end{tikzpicture}
 \caption*{(b) Constructed network $N_{G,2}$ (each $h_i^\pm$ denotes the pair $h_i^+, h_i^-$).}
 \end{minipage}
-\caption{Visualizing the \vcover{} reduction (\autoref{ex:vc}). Left: diamond graph $G$ with optimal vertex cover $S = \{v_2, v_3\}$. Right: 1-hidden-layer network $N_{G,2}$ encoding integrality ($y_0$), budget ($y_{\text{sz}} = y_{\text{size}}$), and all five edge constraints ($y_{e_1}, \dots, y_{e_5}$).}
+% \caption{Visualizing the \vcover{} reduction (\autoref{ex:vc}). Left: diamond graph $G$ with optimal vertex cover $S = \{v_2, v_3\}$. Right: 1-hidden-layer network $N_{G,2}$ encoding integrality ($y_0$), budget ($y_{\text{sz}} = y_{\text{size}}$), and all five edge constraints ($y_{e_1}, \dots, y_{e_5}$).}
+\caption{The \vcover{} reduction (\autoref{ex:vc}).
+Left: diamond graph $G$ with optimal vertex cover $S = \{v_2, v_3\}$.
+Right: 1-hidden-layer network $N_{G,2}$ encoding integrality ($y_0$), budget ($y_{\text{sz}} = y_{\text{size}}$), and all five edge constraints ($y_{e_1}, \dots, y_{e_5}$).}
 \label{fig:vc}
 \end{figure}
 
@@ -808,10 +894,13 @@ Consider the 4-vertex, 5-edge diamond graph $G$ in~\autoref{fig:vc}(a).
 \begin{table}[t]
 \centering
 % \caption{Comparison of the three polynomial-time reductions into 1-hidden-layer feedforward ReLU networks (using the tent gadget $g(x_i) = \relu{x_i} - 2\relu{x_i - \frac{1}{2}}$). Single-output counts use the 1-hidden-layer collapse in~\autoref{cor:single-out} (for \tsat{}, assuming distinct variables per clause; for \vcover{}, single-output adds weight $-1$ from $1 - x_u - x_v$).}
-\caption{All three reductions use one hidden layer.
-The \tsat{} weight column assumes distinct variables per clause.
-With repeated literals, weights have magnitude at most $3$ and the neuron counts stay the same.
-Single-output counts use \autoref{cor:single-out}, with weight $-1$ for each endpoint in the \vcover{} penalty $\relu{1-x_u-x_v}$.}
+% \caption{All three reductions use one hidden layer.
+% The \tsat{} weight column assumes distinct variables per clause.
+% With repeated literals, weights have magnitude at most $3$ and the neuron counts stay the same.
+% Single-output counts use \autoref{cor:single-out}, with weight $-1$ for each endpoint in the \vcover{} penalty $\relu{1-x_u-x_v}$.}
+\caption{Comparison of the three 1-hidden-layer reductions using the tent gadget.
+The \tsat{} weight column assumes distinct variables per clause; with repeated literals, weights have magnitude at most $3$ while neuron counts stay unchanged.
+Single-output counts use~\autoref{cor:single-out}, adding weight $-1$ for each endpoint in the \vcover{} penalty $\relu{1 - x_u - x_v}$.}
 \label{tab:compare}
 \footnotesize
 \resizebox{\linewidth}{!}{%
@@ -898,44 +987,61 @@ Although all three reductions prove the same worst-case $\NP$-completeness barri
 \end{tikzpicture}
 \caption*{(b) Resulting convex hull of $g(x_i) = x_i - 2h_i^-$.}
 \end{minipage}
-\caption{Why fast LP relaxations fail on the tent gadget and why branching fixes them. Left: relaxing $h_i^- = \relu{x_i - \frac{1}{2}}$ on $[0, 1]$ allows the upper edge $h_i^- = \frac{1}{2}x_i$ (dashed blue), including $(0.5, 0.25)$. Right: plugging $h_i^- = \frac{1}{2}x_i$ into $x_i - 2h_i^-$ collapses the penalty to $0$ everywhere on $[0, 1]$. Splitting $h_i^-$ at $x_i = \frac{1}{2}$ restores the exact red lines and forces $x_i \in \{0, 1\}$.}
+% \caption{Why fast LP relaxations fail on the tent gadget and why branching fixes them. Left: relaxing $h_i^- = \relu{x_i - \frac{1}{2}}$ on $[0, 1]$ allows the upper edge $h_i^- = \frac{1}{2}x_i$ (dashed blue), including $(0.5, 0.25)$. Right: plugging $h_i^- = \frac{1}{2}x_i$ into $x_i - 2h_i^-$ collapses the penalty to $0$ everywhere on $[0, 1]$. Splitting $h_i^-$ at $x_i = \frac{1}{2}$ restores the exact red lines and forces $x_i \in \{0, 1\}$.}
+\caption{Effect of triangle LP relaxation and ReLU branching on the tent gadget.
+Left: relaxing $h_i^- = \relu{x_i - \frac{1}{2}}$ on $[0, 1]$ admits the upper edge $h_i^- = \frac{1}{2}x_i$ (dashed blue), including $(0.5, 0.25)$.
+Right: substituting $h_i^- = \frac{1}{2}x_i$ into $x_i - 2h_i^-$ collapses the penalty to $0$ everywhere on $[0, 1]$.
+Splitting $h_i^-$ at $x_i = \frac{1}{2}$ restores the exact red lines and forces $x_i \in \{0, 1\}$.}
 \label{fig:relax}
 \end{figure}
 
 \paragraph{Implications for Practical NNV Tools}
-All three reductions expose the exact same bottleneck faced by practical verifiers~\cite{wang2021beta,duong2025neuralsat}.
+% All three reductions expose the exact same bottleneck faced by practical verifiers~\cite{wang2021beta,duong2025neuralsat}.
 % Fast abstract domains (e.g., triangle LP relaxations in DeepPoly, \crown{}, and \tool{}~\cite{singh2019abstract,wang2021beta,duong2025neuralsat}) replace each unstable ReLU bend with an enclosing convex triangle.
-Verifiers such as \crown{} and \tool{} first replace each unstable ReLU with a convex relaxation, and split the ReLU into cases only when the relaxation is too loose.
-The tightest convex relaxation of a single ReLU is a triangle.
-Faster abstract domains such as DeepPoly~\cite{singh2019abstract} keep only one of its two lower bounds, so they also admit every spurious point discussed below.
-On $x_i \in [0, 1]$, the pass-through neuron $h_i^+ = \relu{x_i}$ is always active ($h_i^+ = x_i$).
-By contrast, $h_i^- = \relu{x_i - \frac{1}{2}}$ crosses zero and relaxes to the triangle $h_i^- \ge 0$, $h_i^- \ge x_i - \frac{1}{2}$, and $h_i^- \le \frac{1}{2} x_i$ (\autoref{fig:relax}(a)).
+% Verifiers such as \crown{} and \tool{} first replace each unstable ReLU with a convex relaxation, and split the ReLU into cases only when the relaxation is too loose.
+% The tightest convex relaxation of a single ReLU is a triangle.
+% Faster abstract domains such as DeepPoly~\cite{singh2019abstract} keep only one of its two lower bounds, so they also admit every spurious point discussed below.
+% On $x_i \in [0, 1]$, the pass-through neuron $h_i^+ = \relu{x_i}$ is always active ($h_i^+ = x_i$).
+% By contrast, $h_i^- = \relu{x_i - \frac{1}{2}}$ crosses zero and relaxes to the triangle $h_i^- \ge 0$, $h_i^- \ge x_i - \frac{1}{2}$, and $h_i^- \le \frac{1}{2} x_i$ (\autoref{fig:relax}(a)).
+All three reductions expose the same bottleneck faced by practical verifiers~\cite{wang2021beta,duong2025neuralsat}.
+Tools such as \crown{} and \tool{} first replace each unstable ReLU with a convex relaxation, splitting the neuron into active and inactive cases only when the relaxation is too loose.
+The tightest single-neuron convex relaxation is a triangle, and faster abstract domains such as DeepPoly~\cite{singh2019abstract} keep only one of its two lower bounds, so they admit every spurious point discussed below.
+On $x_i \in [0, 1]$, the pass-through neuron $h_i^+ = \relu{x_i}$ is always active ($h_i^+ = x_i$), whereas $h_i^- = \relu{x_i - \frac{1}{2}}$ crosses zero and relaxes to the triangle $h_i^- \ge 0$, $h_i^- \ge x_i - \frac{1}{2}$, and $h_i^- \le \frac{1}{2} x_i$ (\autoref{fig:relax}(a)).
 
-Notice what happens when the LP solver picks points along that upper edge, $h_i^- = \frac{1}{2} x_i$:
+% Notice what happens when the LP solver picks points along that upper edge, $h_i^- = \frac{1}{2} x_i$:
+Along the upper edge $h_i^- = \frac{1}{2} x_i$ of this triangle, the relaxed tent penalty vanishes:
 \[
 g_{\text{rel}}(x_i) \;=\; h_i^+ - 2 h_i^- \;=\; x_i - 2\left(\tfrac{1}{2} x_i\right) \;=\; 0 \qquad \text{for every } x_i \in [0, 1].
 \]
-In other words, the triangle relaxation completely erases the tent penalty (\autoref{fig:relax}(b)).
+% In other words, the triangle relaxation completely erases the tent penalty (\autoref{fig:relax}(b)).
+Thus, the triangle relaxation collapses the tent penalty to zero across the entire unit interval (\autoref{fig:relax}(b)).
 For example, consider \vcover{} on the 4-vertex complete graph $K_4$ (all six pairs connected) with budget $k = 2$.
 No two vertices can cover all six edges (the two unchosen vertices always share an uncovered edge), so $N_{K_4, 2}$ is safe (\texttt{unsat}).
-Yet under the triangle relaxation, $x = (0.5, 0.5, 0.5, 0.5)$ with $h_v^- = 0.25$ yields $y_0 = 0$, $y_{\text{size}} = 0$, and $y_e = 0$ for every edge, fooling the LP solver with a spurious counterexample.
+% Yet under the triangle relaxation, $x = (0.5, 0.5, 0.5, 0.5)$ with $h_v^- = 0.25$ yields $y_0 = 0$, $y_{\text{size}} = 0$, and $y_e = 0$ for every edge, fooling the LP solver with a spurious counterexample.
+Yet under the triangle relaxation, $x = (0.5, 0.5, 0.5, 0.5)$ with $h_v^- = 0.25$ yields $y_0 = 0$, $y_{\text{size}} = 0$, and $y_e = 0$ for every edge, giving the LP solver a spurious counterexample.
 
-Even more strikingly, the upper bound $h_i^- \le \frac{1}{2} x_i$ still guarantees $g_{\text{rel}}(x_i) = x_i - 2h_i^- \ge 0$ for every coordinate $i$.
-The moment a BaB verifier splits a single unstable neuron $h_v^-$, exactness returns immediately for variable $v$:
+% Even more strikingly, the upper bound $h_i^- \le \frac{1}{2} x_i$ still guarantees $g_{\text{rel}}(x_i) = x_i - 2h_i^- \ge 0$ for every coordinate $i$.
+% The moment a BaB verifier splits a single unstable neuron $h_v^-$, exactness returns immediately for variable $v$:
+At the same time, the upper bound $h_i^- \le \frac{1}{2} x_i$ still guarantees $g_{\text{rel}}(x_i) = x_i - 2h_i^- \ge 0$ for every coordinate $i$.
+As soon as a BaB verifier splits a single unstable neuron $h_v^-$, exactness returns for variable $v$:
 \begin{itemize}
   \item \textbf{Inactive branch ($x_v \le \frac{1}{2}$, $h_v^- = 0$):} We get $g_{\text{rel}}(x_v) = x_v$, so $y_0 = x_v + \sum_{u \neq v} g_{\text{rel}}(x_u) \le 0$ together with $x_v \ge 0$ and $g_{\text{rel}}(x_u) \ge 0$ forces $x_v = 0$.
   \item \textbf{Active branch ($x_v \ge \frac{1}{2}$, $h_v^- = x_v - \frac{1}{2}$):} We get $g_{\text{rel}}(x_v) = 1 - x_v$, so $y_0 \le 0$ together with $x_v \le 1$ forces $x_v = 1$.
 \end{itemize}
-Thus, branching on $h_v^-$ in BaB does not merely resemble MILP or SAT branching: under the triangle relaxation, it literally forces $x_v = 0$ in one child and $x_v = 1$ in the other.
+% Thus, branching on $h_v^-$ in BaB does not merely resemble MILP or SAT branching: under the triangle relaxation, it literally forces $x_v = 0$ in one child and $x_v = 1$ in the other.
+Under the triangle relaxation, splitting $h_v^-$ in BaB therefore fixes $x_v = 0$ in one child and $x_v = 1$ in the other, matching variable branching in MILP and SAT solvers.
 
 \section{Mechanization in \lean{}}\label{sec:lean}
 
-History shows that hand-written NNV complexity proofs are prone to subtle real-arithmetic bugs~\cite{salzer2023reachability}.
+% History shows that hand-written NNV complexity proofs are prone to subtle real-arithmetic bugs~\cite{salzer2023reachability}.
 % To make sure every gadget, edge case, and equivalence proof in this paper is airtight, we mechanized the \nnvprob{} model, the tent lemma, the single-output collapse, and all three reductions in \lean{}~\cite{demoura2021lean4} (\code{v4.36.0}).
-To check the gadget and the equivalence proofs, we mechanized 1-hidden-layer networks over the unit box, the tent lemma, and all three reductions in \lean{}~\cite{demoura2021lean4} (\code{v4.36.0}).
-Each reduction is verified in both multi-output and single-output form.
-The complete development spans 1,044 lines and 45 theorems across five files (\autoref{tab:lean}).
-It builds from scratch in a few seconds with zero warnings and zero unchecked proof placeholders (\code{sorry}).
+% To check the gadget and the equivalence proofs, we mechanized 1-hidden-layer networks over the unit box, the tent lemma, and all three reductions in \lean{}~\cite{demoura2021lean4} (\code{v4.36.0}).
+% Each reduction is verified in both multi-output and single-output form.
+% The complete development spans 1,044 lines and 45 theorems across five files (\autoref{tab:lean}).
+% It builds from scratch in a few seconds with zero warnings and zero unchecked proof placeholders (\code{sorry}).
+Hand-written NNV complexity proofs are prone to subtle real-arithmetic bugs~\cite{salzer2023reachability}.
+To check the tent gadget and all equivalence proofs mechanically, we formalized 1-hidden-layer networks over the unit box $[0, 1]^n$ with rational arithmetic and $\le 0$ output constraints, the tent lemma, and both multi-output and single-output forms of all three reductions in \lean{}~\cite{demoura2021lean4} (\code{v4.36.0}).
+The development spans 1,044 lines and 45 theorems across five files (\autoref{tab:lean}), building from scratch in a few seconds with zero warnings and zero unchecked placeholders (\code{sorry}).
 
 \begin{table}[t]
 \centering
@@ -960,8 +1066,9 @@ It builds from scratch in a few seconds with zero warnings and zero unchecked pr
 \end{table}
 
 \paragraph{Key Proof-Engineering Decisions}
-Formal proofs are often published as opaque code dumps.
-Here we summarize four choices that keep our mechanization short and easy to audit:
+% Formal proofs are often published as opaque code dumps.
+% Here we summarize four choices that keep our mechanization short and easy to audit:
+We keep our mechanization short and auditable through four design choices:
 \begin{itemize}
   \item \textbf{Zero external dependencies (\code{Rat} + \code{grind}).}
   Instead of pulling in multi-gigabyte libraries such as Mathlib to work over $\mathbb{R}$, we formalize networks over exact rationals (\code{Rat}) using only the \lean{} standard library and its built-in \code{grind} linear-arithmetic solver.
@@ -982,10 +1089,13 @@ Here we summarize four choices that keep our mechanization short and easy to aud
 
 \paragraph{Core Model and Reduction Modules}
 % We mirror \autoref{def:fnn}--\autoref{def:nnv} directly as a record type \code{FNN1 n h m} indexed by its dimensions (inputs \code{n}, hidden neurons \code{h}, and outputs \code{m}).
-We model the fragment of \autoref{def:fnn}--\autoref{def:nnv} that our reductions use, namely one hidden layer, inputs in $[0, 1]^n$, and output constraints $N(x)_o \le 0$.
-Hardness of this fragment implies hardness of the general problem.
-Networks are a record type \code{FNN1 n h m} indexed by its dimensions (inputs \code{n}, hidden neurons \code{h}, and outputs \code{m}).
-It stores rational weights \code{w1}, \code{w2} and biases \code{b1}, \code{b2}, evaluated with \code{relu x := if 0 <= x then x else 0} and exact finite sums \code{finSum}:
+% We model the fragment of \autoref{def:fnn}--\autoref{def:nnv} that our reductions use, namely one hidden layer, inputs in $[0, 1]^n$, and output constraints $N(x)_o \le 0$.
+% Hardness of this fragment implies hardness of the general problem.
+% Networks are a record type \code{FNN1 n h m} indexed by its dimensions (inputs \code{n}, hidden neurons \code{h}, and outputs \code{m}).
+% It stores rational weights \code{w1}, \code{w2} and biases \code{b1}, \code{b2}, evaluated with \code{relu x := if 0 <= x then x else 0} and exact finite sums \code{finSum}:
+We model the fragment of~\autoref{def:fnn}--\autoref{def:nnv} used by our reductions: one hidden layer, inputs in $[0, 1]^n$, rational arithmetic, and output constraints $N(x)_o \le 0$ (hardness of this fragment implies hardness of the general problem).
+Each network is represented by the record type \code{FNN1 n h m}, indexed by input dimension \code{n}, hidden width \code{h}, and output dimension \code{m}.
+The record stores rational weights \code{w1}, \code{w2} and biases \code{b1}, \code{b2}, evaluated using \code{relu x := if 0 <= x then x else 0} and exact finite sums \code{finSum}:
 
 \noindent
 \begin{minipage}{\linewidth}
@@ -1016,8 +1126,10 @@ Building on these shared evaluators, each reduction lives in its own standalone 
   It proves \code{reduceILP\_correct}, \code{reduceILP\_size}, \code{reduceILPSingle\_correct}, and \code{ex2\_feasible} (\autoref{ex:ilp}).
   \item \textbf{Reduction III: \vcover{} (\code{VertexCover.lean}, 270 LOC, 9 theorems).}
   Models graphs via \code{Graph n m} and counts cover size in \code{Nat} via \code{finCount}, bridged to rational sums by \code{finCount\_eq\_finSum}.
-  It proves \code{reduceVC\_correct}, \code{reduceVC\_size}, and \code{reduceVC\_weights\_bounded} (weights in $\{0, 1\}$ and $\{-2, -1, 0, 1\}$).
-It also proves \code{reduceVCSingle\_correct} and \code{reduceVCSingle\_weights\_bounded} for the single-output network (weights in $\{-2, -1, 0, 1\}$).
+%   It proves \code{reduceVC\_correct}, \code{reduceVC\_size}, and \code{reduceVC\_weights\_bounded} (weights in $\{0, 1\}$ and $\{-2, -1, 0, 1\}$).
+% It also proves \code{reduceVCSingle\_correct} and \code{reduceVCSingle\_weights\_bounded} for the single-output network (weights in $\{-2, -1, 0, 1\}$).
+  For the multi-output network, it proves \code{reduceVC\_correct}, \code{reduceVC\_size}, and \code{reduceVC\_weights\_bounded} (weights in $\{0, 1\}$ and $\{-2, -1, 0, 1\}$).
+  For the single-output network, \code{reduceVCSingle\_correct} proves feasibility equivalence, while \code{reduceVCSingle\_weights\_bounded} bounds all weights in $\{-2, -1, 0, 1\}$.
   To confirm \code{Feasible} is non-vacuous in both directions, it verifies both \code{ex3\_feasible\_k2} ($k = 2$) and \code{ex3\_infeasible\_k1} ($k = 1$) on the diamond graph of~\autoref{ex:vc}.
 \end{itemize}
 }
@@ -1032,27 +1144,38 @@ Because our reduction functions are explicit, computable maps, they can plug str
 \section{Related Work}\label{sec:related}
 
 % Katz et al.~\cite{katz2017reluplex} gave the first widely cited $\NP$-completeness proof for ReLU-based NNV via \tsat{}, and Weng et al.~\cite{weng2018towards} proved $\NP$-hardness of exact $\ell_p$ robustness bounds for ReLU networks.
-Katz et al.~\cite{katz2017reluplex} gave the first widely cited $\NP$-completeness proof for ReLU-based NNV via \tsat{}.
-Weng et al.~\cite{weng2018towards} reduced from \textsc{Set-Cover} to show that, unless $\mathsf{P} = \NP$, no polynomial-time algorithm approximates the minimum $\ell_1$ adversarial distortion of a ReLU network within a factor of $(1 - o(1)) \ln n$, where $n$ is the number of hidden neurons.
-S\"alzer and Lange~\cite{salzer2021reachability,salzer2023reachability} uncovered discretization and witness-size gaps in early proofs, repaired both bounds, and proved $\NP$-hardness for networks with one hidden layer and one output, and for networks with only three distinct weight and bias values.
+% Katz et al.~\cite{katz2017reluplex} gave the first widely cited $\NP$-completeness proof for ReLU-based NNV via \tsat{}.
+% Weng et al.~\cite{weng2018towards} reduced from \textsc{Set-Cover} to show that, unless $\mathsf{P} = \NP$, no polynomial-time algorithm approximates the minimum $\ell_1$ adversarial distortion of a ReLU network within a factor of $(1 - o(1)) \ln n$, where $n$ is the number of hidden neurons.
+% S\"alzer and Lange~\cite{salzer2021reachability,salzer2023reachability} uncovered discretization and witness-size gaps in early proofs, repaired both bounds, and proved $\NP$-hardness for networks with one hidden layer and one output, and for networks with only three distinct weight and bias values.
+% On the algorithmic side, MILP encodings~\cite{tjeng2019evaluating}, abstract interpretation~\cite{singh2019abstract}, and Branch-and-Bound verifiers such as \crown{}~\cite{wang2021beta} and \tool{}~\cite{duong2025neuralsat} tackle this $\NP$-hardness barrier in practice.
+Katz et al.~\cite{katz2017reluplex} gave the first widely cited $\NP$-completeness proof for ReLU-based NNV via \tsat{}, and the journal version~\cite{katz2022reluplex} later repaired its variable encoding while keeping the original $\NP$-membership argument.
+S\"alzer and Lange~\cite{salzer2021reachability,salzer2023reachability} uncovered both the discretization and witness-size gaps, repaired both arguments, and proved two separate hardness results for restricted architectures: $\NP$-hardness for networks with one hidden layer and one output (Theorem~4.1), and $\NP$-hardness for eight-layer networks whose weights and biases lie in $\{-c, 0, d\}$ for any fixed positive rationals $c$ and $d$ (Theorem~4.7).
+From an optimization angle, Weng et al.~\cite{weng2018towards} reduced from \textsc{Set-Cover} to show that, unless $\mathsf{P} = \NP$, no polynomial-time algorithm approximates the minimum $\ell_1$ adversarial distortion of a ReLU network within a factor of $(1 - o(1)) \ln n$, where $n$ is the number of hidden neurons.
 On the algorithmic side, MILP encodings~\cite{tjeng2019evaluating}, abstract interpretation~\cite{singh2019abstract}, and Branch-and-Bound verifiers such as \crown{}~\cite{wang2021beta} and \tool{}~\cite{duong2025neuralsat} tackle this $\NP$-hardness barrier in practice.
 
 % In contrast to prior complexity papers, which focus on one hand-written reduction (typically \tsat{}), we unify three distinct reductions (\tsat{}, \ilp{}, and \vcover{}) under one tent gadget.
-Our \tsat{} reduction is a variant of the one by S\"alzer and Lange (\autoref{sec:3sat-clean}) that halves the number of unstable discretization neurons.
-\vcover{} is the special case of \textsc{Set-Cover} in which every element lies in exactly two sets, so our \vcover{} reduction is related to that of Weng et al.
+% Our \tsat{} reduction is a variant of the one by S\"alzer and Lange (\autoref{sec:3sat-clean}) that halves the number of unstable discretization neurons.
+% \vcover{} is the special case of \textsc{Set-Cover} in which every element lies in exactly two sets, so our \vcover{} reduction is related to that of Weng et al.
 % Their result is stronger in that it rules out approximation, while ours targets exact feasibility and needs only one hidden layer and constant weights.
-Weng et al.\ study approximation of minimum distortion, whereas our reduction establishes hardness of exact feasibility for one hidden layer and constant weights.
-In contrast to these papers, which each use one source problem, we reduce from \tsat{}, \ilp{}, and \vcover{} with the same gadget.
+% Weng et al.\ study approximation of minimum distortion, whereas our reduction establishes hardness of exact feasibility for one hidden layer and constant weights.
+% In contrast to these papers, which each use one source problem, we reduce from \tsat{}, \ilp{}, and \vcover{} with the same gadget.
 % We also show how triangle LP relaxations collapse that gadget and how ReLU branching restores binary values, backed by a zero-dependency \lean{} mechanization.
-We analyze how triangle LP relaxations admit fractional inputs and how ReLU branching restores binary values.
-Our \lean{} development verifies both output forms of the three reductions.
+% We analyze how triangle LP relaxations admit fractional inputs and how ReLU branching restores binary values.
+% Our \lean{} development verifies both output forms of the three reductions.
+Our \tsat{} reduction is a close variant of S\"alzer and Lange's Theorem~4.2, and its single-output collapse is essentially their Theorem~4.1, but ours uses one unstable discretization ReLU per variable instead of two (\autoref{sec:3sat-clean}, \autoref{sec:ilp-reduction}).
+Because \vcover{} is the special case of \textsc{Set-Cover} in which every element lies in exactly two sets, our \vcover{} reduction is related to that of Weng et al.~\cite{weng2018towards}, but we target exact feasibility in one hidden layer with constant weights rather than hardness of approximating minimum distortion.
+In contrast to these papers, which each treat one source problem, we unify \tsat{}, \ilp{}, and \vcover{} under the same tent gadget, analyze how triangle LP relaxations collapse the gadget and how ReLU branching restores binary values, and verify both output forms of all three reductions over the 1-hidden-layer unit-box fragment in \lean{}.
 
 \section{Conclusion}\label{sec:conclusion}
 
-Understanding why ReLU neural network verification is $\NP$-complete takes more than checking one formula encoding.
-Viewing \nnvprob{} through \tsat{}, \ilp{}, and \vcover{} ties its worst-case hardness directly to SAT/SMT splitting, MILP integrality gaps, and constant-weight graph constraints.
-By isolating Boolean discretization in one tent gadget $g(x_i) = \relu{x_i} - 2\relu{x_i - \frac{1}{2}}$, all three reductions fit into one hidden layer (in both multi-output and single-output forms) with zero phantom solutions.
-All three proofs verify with zero dependencies and zero \code{sorry} in 1,044 lines of \lean{}.
+% Understanding why ReLU neural network verification is $\NP$-complete takes more than checking one formula encoding.
+% Viewing \nnvprob{} through \tsat{}, \ilp{}, and \vcover{} ties its worst-case hardness directly to SAT/SMT splitting, MILP integrality gaps, and constant-weight graph constraints.
+% By isolating Boolean discretization in one tent gadget $g(x_i) = \relu{x_i} - 2\relu{x_i - \frac{1}{2}}$, all three reductions fit into one hidden layer (in both multi-output and single-output forms) with zero phantom solutions.
+% All three proofs verify with zero dependencies and zero \code{sorry} in 1,044 lines of \lean{}.
+Viewing \nnvprob{} through \tsat{}, \ilp{}, and \vcover{} ties its worst-case hardness directly to SAT/SMT case splitting, MILP integrality gaps, and sparse graph constraints with constant weights.
+By isolating Boolean discretization in the tent gadget $g(x_i) = \relu{x_i} - 2\relu{x_i - \frac{1}{2}}$ (using one unstable ReLU per variable), all three reductions fit into one hidden layer in both multi-output and single-output forms without fractional phantom solutions.
+The same gadget shows how the triangle LP relaxation reduces the tent penalty to zero and how one BaB split forces the corresponding variable to be binary.
+We mechanically check both output forms of all three reductions over the 1-hidden-layer unit-box fragment in 1,044 lines of zero-dependency \lean{} with zero \code{sorry}.
 We hope this unified treatment and lightweight mechanization serve both as an accessible NNV teaching resource and as a clean starting point for formalizing complexity results on richer architectures (e.g., Transformers and non-ReLU activations).
 
 {\small
