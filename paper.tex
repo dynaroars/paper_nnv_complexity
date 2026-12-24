@@ -373,7 +373,7 @@ Katz et al.\ compute $\relu{\epsilon - x_i} + \relu{x_i - 1 + \epsilon}$ for a s
 At $x_i = 0.5$, however, both terms are $0$, so the check passes.
 Setting every input to $0.5$ then makes every clause gadget output exactly $1$, so the network accepts \emph{every} 3-CNF formula, satisfiable or not.
 The journal version~\cite{katz2022reluplex} fixes this variable gadget by requiring the result to lie in $[\frac{\epsilon}{2}, \epsilon]$ instead (which holds on $[0, 1]$ exactly when $x_i \le \frac{\epsilon}{2}$ or $x_i \ge 1 - \frac{\epsilon}{2}$), though it leaves the original $\NP$-membership argument unchanged.
-We mechanically verify both the all-$0.5$ acceptance of the 2017 constraints and the journal $[\frac{\epsilon}{2}, \epsilon]$ characterization over $\mathbb{Q}$ (for $0 < \epsilon < \frac{1}{2}$) in \lean{} (\autoref{sec:lean}).
+We mechanically verify both the all-$0.5$ acceptance of the 2017 constraints and the journal $[\frac{\epsilon}{2}, \epsilon]$ characterization over $\mathbb{Q}$ (for $0 < \epsilon < \frac{1}{2}$) in \lean{} (\autoref{sec:lean-reluplex}).
 
 S\"alzer and Lange~\cite{salzer2023reachability} repaired both the $\NP$-membership proof (via rational LP solutions, as in~\autoref{thm:in-np}) and the \tsat{} reduction.
 They also established two separate hardness results for restricted architectures: reachability remains $\NP$-hard for networks with one hidden layer and one output (their Theorem~4.1), and separately remains $\NP$-hard for eight-layer networks whose weights and biases lie in $\{-c, 0, d\}$ for any fixed positive rationals $c$ and $d$ (their Theorem~4.7).
@@ -905,7 +905,7 @@ The development spans 1,109 lines and 49 theorems across six files (\autoref{tab
 }
 \end{table}
 
-\paragraph{Key Proof-Engineering Decisions}
+\subsection{Key Proof-Engineering Decisions}\label{sec:lean-design}
 We keep our mechanization short and auditable through four design choices:
 \begin{itemize}
   \item \textbf{Zero external dependencies (\code{Rat} + \code{grind}).}
@@ -924,7 +924,7 @@ We keep our mechanization short and auditable through four design choices:
   The linear evaluation lemmas then hold unconditionally via \code{finSum\_add} and \code{finSum\_single}, handling repeated literals and self-loops automatically.
 \end{itemize}
 
-\paragraph{Core Model and Reduction Modules}
+\subsection{Core Model and Reduction Modules}\label{sec:lean-modules}
 We model the fragment of~\autoref{def:fnn}--\autoref{def:nnv} used by our reductions: one hidden layer, inputs in $[0, 1]^n$, rational arithmetic, and output constraints $N(x)_o \le 0$ (hardness of this fragment implies hardness of the general problem).
 Each network is represented by the record type \code{FNN1 n h m}, indexed by input dimension \code{n}, hidden width \code{h}, and output dimension \code{m}.
 The record stores rational weights \code{w1}, \code{w2} and biases \code{b1}, \code{b2}, evaluated using \code{relu x := if 0 <= x then x else 0} and exact finite sums \code{finSum}:
@@ -964,11 +964,36 @@ Building on these shared evaluators, each reduction lives in its own standalone 
 \end{itemize}
 }
 
-A standalone file, \code{Reluplex.lean} (62 LOC, 4 theorems), checks the two \reluplex{} constraint claims from~\autoref{sec:3sat-review} over exact rationals.
-For any $0 < \epsilon < \frac{1}{2}$, \code{reluplex\_accepts\_every\_formula} proves that the 2017 variable-gadget and clause-sum constraints accept the all-$0.5$ input on every 3-CNF formula, while \code{reluplexGadget\_journal\_iff} proves that the journal constraint $[\frac{\epsilon}{2}, \epsilon]$ holds on $[0, 1]$ if and only if $x \le \frac{\epsilon}{2}$ or $x \ge 1 - \frac{\epsilon}{2}$.
-These theorems check the rational gadget constraints directly and do not formalize the full \reluplex{} reduction of Katz et al.
+\subsection{Mechanically Exposing the \reluplex{} Discretization Bug}\label{sec:lean-reluplex}
+To confirm the discretization flaw identified by S\"alzer and Lange~\cite{salzer2021reachability,salzer2023reachability} and illustrate what a proof assistant catches, we encoded the \reluplex{} variable-gadget and clause-sum constraints over exact rationals in a standalone module, \code{Reluplex.lean} (62 LOC, 4 theorems).
+For any $0 < \epsilon < \frac{1}{2}$, \code{reluplexGadget\_accepts\_box} proves that the 2017 output range $[0, \epsilon]$ accepts \emph{every} $x \in [0, 1]$, rather than forcing $x$ close to $0$ or $1$.
+Building on this fact, \code{reluplex\_accepts\_every\_formula} proves that the all-$0.5$ input satisfies all 2017 constraints (\code{ReluplexAccepts}) on \emph{every} 3-CNF formula $\Phi$, satisfiable or not.
+Consequently, the backward soundness direction of the 2017 encoding (feasibility implies satisfiability) is provably false and could never pass the \lean{} kernel:
 
-\paragraph{Axiom Audit and Scope}
+\noindent
+\begin{minipage}{\linewidth}
+\begin{lstlisting}
+def reluplexGadget (e x : Rat) : Rat :=
+  relu (e - x) + relu (x - 1 + e)
+
+theorem reluplexGadget_accepts_box {e x : Rat} (he : 0 < e) (hs : e < 1 / 2)
+    (h0 : 0 ≤ x) (h1 : x ≤ 1) : 0 ≤ reluplexGadget e x ∧ reluplexGadget e x ≤ e
+
+theorem reluplex_accepts_every_formula {n k : Nat} (Φ : Formula3SAT n k) {e : Rat}
+    (he : 0 < e) (hs : e < 1 / 2) : ReluplexAccepts Φ e (fun _ => 1 / 2)
+
+theorem reluplexGadget_journal_iff {e x : Rat} (he : 0 < e) (hs : e < 1 / 2)
+    (h0 : 0 ≤ x) (h1 : x ≤ 1) :
+    (e / 2 ≤ reluplexGadget e x ∧ reluplexGadget e x ≤ e) ↔ (x ≤ e / 2 ∨ 1 - e / 2 ≤ x)
+\end{lstlisting}
+\end{minipage}
+
+\noindent
+Tightening the output range to $[\frac{\epsilon}{2}, \epsilon]$, as in the 2022 journal version~\cite{katz2022reluplex}, repairs the variable gadget: by case splitting and \code{grind}, \code{reluplexGadget\_journal\_iff} proves that for $0 < \epsilon < \frac{1}{2}$ and $x \in [0, 1]$, the constraint holds if and only if $x \le \frac{\epsilon}{2}$ or $x \ge 1 - \frac{\epsilon}{2}$.
+These theorems check the rational gadget and clause-sum constraints directly and do not formalize the full multi-layer \reluplex{} network reduction or the $\NP$-membership argument of Katz et al.
+Even at 62 lines, this experiment shows the practical value of mechanizing NNV complexity arguments: subtle piecewise-linear arithmetic slips that can survive manual review are blocked as soon as a proof assistant demands a complete backward soundness proof.
+
+\subsection{Axiom Audit and Scope}\label{sec:lean-scope}
 Running \code{\#print axioms} in \code{NNVComplexity.lean} confirms that all twelve audited theorems depend only on \lean{}'s three standard foundational axioms (\code{propext}, \code{Classical.choice}, \code{Quot.sound}), with zero \code{sorryAx} and zero custom axioms.
 Our mechanization targets the NNV-specific core (feasibility equivalences, explicit network dimensions, and constant weight bounds) where subtle arithmetic and encoding bugs arise~\cite{salzer2023reachability}.
 It does not cover $\NP$ membership (\autoref{thm:in-np}), networks with more than one hidden layer, or encoding length and running time.
