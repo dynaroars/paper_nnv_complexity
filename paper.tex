@@ -425,8 +425,9 @@ Their Boolean gadget is
 which equals $-g(x)$ on $[0, 1]$.
 Because both ReLUs in $\mathit{bool}(x)$ switch phase at $x = \frac{1}{2}$, their gadget uses two unstable neurons per variable on $[0, 1]$, whereas our tent replaces one of them with the always-active neuron $h_i^+$ (which also forwards $x_i$ to the output layer).
 
-Restricting inputs to the unit box $[0, 1]^n$ is essential for $y_0 \le 0$ to enforce binary values.
-When $x_i < 0$, both tent neurons output zero; when $x_i > 1$, their contribution $1 - x_i$ to $y_0$ is negative and can cancel a positive penalty from a fractional coordinate in $(0, 1)$.
+The two constructions also treat the input region differently.
+Theorem~4.2 of S\"alzer and Lange leaves the inputs unrestricted, while we restrict each input to $[0, 1]$, as in their Theorem~4.1.
+On this box every tent penalty is non-negative, so by~\autoref{lem:tent} the single constraint $y_0 \le 0$ holds exactly when every input is binary.
 
 \begin{figure}[htb]
 \centering
