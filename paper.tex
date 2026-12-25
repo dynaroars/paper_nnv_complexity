@@ -141,26 +141,32 @@ It also refutes the 2017 \reluplex{} constraints via an unsatisfiable eight-clau
 
 Deep neural networks (NNs) are increasingly deployed in safety-critical domains, e.g., autonomous driving, aircraft collision avoidance~\cite{julian2016policy}, and medical imaging.
 Testing over finite datasets can uncover bugs, but it cannot prove safety across a continuous region with infinitely many points (e.g., all pixel perturbations inside a small $\epsilon$-ball).
-Neural network verification (NNV) closes this gap.
-We encode a trained network $N$ and a specification $\phi_{\text{in}} \implies \phi_{\text{out}}$ as a formal satisfiability query, which returns either a proof of safety (\texttt{unsat}) or a concrete counterexample (\texttt{sat}).
+Neural network verification (NNV) closes this gap by proving properties of neural networks, such as robustness and safety, over a continuous region.
+Typically, NNV is encoded as a satisfiability query involving a network $N$ and a specification $\phi_{\text{in}} \implies \phi_{\text{out}}$ and an \texttt{unsat} result indicates that $N$ has $\phi$ and \texttt{sat} indicates that $N$ does not have $\phi$, and the satisfying assignments represent counterexample instances of $\phi$.
+
 
 A foundational result in NNV is that verifying feedforward networks with ReLU activations ($\relu{x} = \max(0, x)$) is $\NP$-complete~\cite{katz2017reluplex,salzer2023reachability}.
-We view a trained network as a numerical program built from affine (linear) transformations and ReLU branches that zero out negative values.
-Linear layers alone can be verified in polynomial time via linear programming (LP), so the ReLU branches are the source of worst-case hardness.
+We view a network as a numerical program built from affine (linear) transformations and ReLUs, which represent conditional statements.
+Linear layers alone can be reasoned quickly but the ReLU branches, which are plentiful in deep networks, are the source of worst-case hardness.
 This complexity barrier shapes modern verifiers such as \crown{}~\cite{wang2021beta} and \tool{}~\cite{duong2025neuralsat}, which pair fast abstractions~\cite{singh2019abstract} with exponential Branch-and-Bound (BaB) search over ReLU states in the annual Verification of Neural Networks Competition (VNN-COMP)~\cite{kaulen2025sixth,ladner2026seventh}.
 
 Despite its central role in NNV, $\NP$-completeness has proved subtle to establish cleanly.
 Katz et al.~\cite{katz2017reluplex} gave the classic \tsat{} reduction in the \reluplex{} paper, but S\"alzer and Lange~\cite{salzer2021reachability,salzer2023reachability} later found flaws in both its variable encoding (which let fractional ``phantom'' inputs such as $0.5$ fool clauses) and its $\NP$-membership witness-size sketch.
-The journal version of \reluplex{}~\cite{katz2022reluplex} repairs the variable encoding but keeps the original membership argument, while S\"alzer and Lange~\cite{salzer2023reachability} repair both and give a 1-hidden-layer \tsat{} reduction.
-Separately, Weng et al.~\cite{weng2018towards} reduced from \textsc{Set-Cover} to prove hardness of approximating minimum $\ell_1$ adversarial distortion.
+%The journal version of \reluplex{}~\cite{katz2022reluplex} repairs the variable encoding but keeps the original membership argument, while S\"alzer and Lange~\cite{salzer2023reachability} repair both and give a 1-hidden-layer \tsat{} reduction.
+%Separately, Weng et al.~\cite{weng2018towards} reduced from \textsc{Set-Cover} to prove hardness of approximating minimum $\ell_1$ adversarial distortion.
+Because such complexity proofs can suffer from subtle errors, and with mechanical theorem proving techniques increasingly becoming standard for checking mathematical proofs, we formalize and verify the correctness of NNV's $\NP$-hardness reduction using the \lean{}~\cite{demoura2021lean4} proof assistant tool.
 
-Because hand-written NNV complexity proofs have suffered from subtle arithmetic slips, and with \lean{}~\cite{demoura2021lean4} now a standard tool for checking mathematical proofs, we formalize and mechanically verify the correctness and sizes of our $\NP$-hardness reductions for \nnvprob{}~\cite{nguyen2026nnvcomplexity}.
-We first encoded the 2017 \reluplex{} discretization constraints in \lean{} and confirmed that their reverse direction (feasibility implies satisfiability) cannot be proved: had that encoding been checked in \lean{}, the flaw identified by S\"alzer and Lange would have blocked the proof.
+We first encoded the 2017 \reluplex{} discretization constraints in \lean{} and confirmed that their reverse direction (feasibility implies satisfiability) cannot be proved. In other words, had the work in \reluplex{} been checked in \lean{}, the flaw identified by S\"alzer and Lange would have blocked the proof.
 In fact, we mechanically refute the 2017 constraints by showing that the all-$0.5$ input passes on every 3-CNF formula (extending S\"alzer and Lange's observation that the variable gadget accepts all of $[0, 1]$), including an unsatisfiable eight-clause formula.
-Pairing the 2022 journal variable-gadget range $[\frac{\epsilon}{2}, \epsilon]$ with the 2017 clause-sum range, we also confirm in \lean{} that soundness fails at $\epsilon = \frac{2}{5}$ and holds under Katz et al.'s assumed condition $\epsilon(k + 3) < 1$.
+%Pairing the 2022 journal variable-gadget range $[\frac{\epsilon}{2}, \epsilon]$ with the 2017 clause-sum range, we also confirm in \lean{} that soundness fails at $\epsilon = \frac{2}{5}$ and holds under Katz et al.'s assumed condition $\epsilon(k + 3) < 1$.
 
-Rather than stopping at a single mechanized \tsat{} reduction (which already suffices for $\NP$-hardness), we formalize reductions from \tsat{}, \ilp{}, and \vcover{}.
-In fact, all three reductions are instances of one construction: any polynomial-size family of 0-1 linear inequalities (\ilp{}) reduces via our tent gadget to a 1-hidden-layer network with $2n$ ReLUs (or $n + m + 1$ ReLUs for a single output).
+
+Next, rather than stopping at a single mechanized \tsat{} reduction (which already suffices for $\NP$-hardness), we formalize reductions from two additional $\NP$-complete problems: \ilp{} and \vcover{}.
+Encoding Boolean logic into continuous ReLU arithmetic via \tsat{} can be error-prone (as the 2017 \reluplex{} flaw showed), whereas \ilp{} fits neural networks more naturally because it already uses linear inequalities over binary variables.
+We also include \vcover{} because its graph structure differs from Boolean formulas and general linear systems, helping illuminate how sparse combinatorial constraints map onto ReLU networks (e.g., how fractional inputs fool LP relaxations).
+
+When constructing these three reductions, however, we realized that once our tent gadget enforces binary inputs, the remaining constraints are linear.
+Thus, after normalizing outputs to~$\le 0$, all three are exact instances of one \ilp{} construction: any polynomial-size family of $m$ linear inequalities over $n$ binary variables reduces to a 1-hidden-layer network with $2n$ ReLUs (or $n + m + 1$ for a single output).
 We still present all three directly because each connects \nnvprob{} to a distinct solver view.
 \tsat{} links unstable ReLUs to SAT/SMT case splitting (DPLL(T))~\cite{katz2017reluplex} and conflict learning (CDCL)~\cite{duong2025neuralsat}.
 \ilp{} exposes the integrality gap behind MILP encodings~\cite{tjeng2019evaluating} and LP bounds in BaB verifiers~\cite{wang2021beta}.
