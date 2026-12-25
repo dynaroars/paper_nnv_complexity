@@ -195,11 +195,17 @@ theorem reduceVC_weights_bounded {n m : Nat} (G : Graph n m) (k : Nat) :
 
 /-! ### Single-Output Variant -/
 
-/-- Single-output `VertexCover` reduction with `2n + m + 1` ReLUs (one per edge plus the budget). -/
+/-- Single-output `VertexCover` reduction with `n + m + 2` ReLUs (`1 + n` compact tent neurons
+plus `m + 1` violation neurons for the budget and edges). -/
 def reduceVCSingle {n m : Nat} (G : Graph n m) (k : Nat) : NNVInstance :=
   singleNNV (m := m + 1)
     (Fin.cases (fun _ => 1) (fun e => edgeCoeff (G.edges e)))
     (Fin.cases (-(k : Rat)) (fun _ => 1))
+
+/-- Exact size of `reduceVCSingle`: `n + m + 2` hidden ReLUs and `1` output. -/
+theorem reduceVCSingle_size {n m : Nat} (G : Graph n m) (k : Nat) :
+    (reduceVCSingle G k).h = n + m + 2 ∧ (reduceVCSingle G k).m = 1 :=
+  singleNNV_size (m := m + 1) _ _
 
 /-- `G` has a vertex cover of size `≤ k` iff its single-output network is ReLU-NNV feasible. -/
 theorem reduceVCSingle_correct {n m : Nat} (G : Graph n m) (k : Nat) :
@@ -216,8 +222,8 @@ theorem reduceVCSingle_weights_bounded {n m : Nat} (G : Graph n m) (k : Nat) :
   constructor
   · intro j i
     refine Fin.addCases (fun t => ?_) (fun r => ?_) j
-    · simp only [reduceVCSingle, singleNNV, Fin.addCases_left, tentW1]
-      split <;> simp
+    · simp only [reduceVCSingle, singleNNV, Fin.addCases_left, compactTentW1]
+      refine Fin.addCases (fun _ => by simp) (fun t' => by simp only [Fin.addCases_right]; split <;> simp) t
     · simp only [reduceVCSingle, singleNNV, Fin.addCases_right]
       refine Fin.cases ?_ (fun e => ?_) r
       · simp
@@ -225,8 +231,8 @@ theorem reduceVCSingle_weights_bounded {n m : Nat} (G : Graph n m) (k : Nat) :
         split <;> split <;> simp <;> grind
   · intro o j
     refine Fin.addCases (fun t => ?_) (fun r => ?_) j
-    · simp only [reduceVCSingle, singleNNV, Fin.addCases_left, tentOutW]
-      split <;> simp
+    · simp only [reduceVCSingle, singleNNV, Fin.addCases_left, compactTentOutW]
+      refine Fin.addCases (fun _ => by simp) (fun _ => by simp) t
     · simp [reduceVCSingle, singleNNV]
 
 /-! ### Concrete Check: Example 3 (Diamond Graph) from the Paper -/

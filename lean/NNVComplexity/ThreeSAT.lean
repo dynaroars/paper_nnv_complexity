@@ -192,9 +192,15 @@ theorem reduce3SAT_size {n k : Nat} (Φ : Formula3SAT n k) :
 
 /-! ### Single-Output Variant -/
 
-/-- Single-output `3-SAT` reduction with `2n + k` ReLUs. -/
+/-- Single-output `3-SAT` reduction with `n + k + 1` ReLUs (`1 + n` compact tent neurons
+plus `k` clause violation neurons). -/
 def reduce3SATSingle {n k : Nat} (Φ : Formula3SAT n k) : NNVInstance :=
   singleNNV (fun j => clauseCoeff (Φ j)) (fun j => clauseBias (Φ j))
+
+/-- Exact size of `reduce3SATSingle`: `n + k + 1` hidden ReLUs and `1` output. -/
+theorem reduce3SATSingle_size {n k : Nat} (Φ : Formula3SAT n k) :
+    (reduce3SATSingle Φ).h = n + k + 1 ∧ (reduce3SATSingle Φ).m = 1 :=
+  singleNNV_size _ _
 
 /-- `Φ` is satisfiable iff its single-output network is ReLU-NNV feasible. -/
 theorem reduce3SATSingle_correct {n k : Nat} (Φ : Formula3SAT n k) :

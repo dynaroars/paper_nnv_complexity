@@ -345,32 +345,86 @@ theorem single_output_collapse {m : Nat} (y0 : Rat) (hy0 : 0 ≤ y0) (y : Fin m 
     rw [hy0_eq, finSum_eq_zero_of_all_zero _ hzeros]
     grind
 
-/-- Single-output network with `2n + m` ReLUs: the `2n` tent neurons plus one violation
-neuron `u_r = relu((C x)_r + d_r)` per row, all in the same hidden layer. -/
+/-- Compact single-output network with `1 + n + m` ReLUs (`n + m + 1` total):
+one shared pass-through neuron `relu(∑ x_i)`, `n` bend neurons `relu(x_i - 1/2)`,
+and one violation neuron `u_r = relu((C x)_r + d_r)` per row, all in one hidden layer. -/
+def compactTentW1 (n : Nat) (t : Fin (1 + n)) (i : Fin n) : Rat :=
+  Fin.addCases (fun _ => 1) (fun j => if j = i then 1 else 0) t
+
+def compactTentB1 (n : Nat) (t : Fin (1 + n)) : Rat :=
+  Fin.addCases (fun _ => 0) (fun _ => -(1 / 2 : Rat)) t
+
+def compactTentOutW (n : Nat) (t : Fin (1 + n)) : Rat :=
+  Fin.addCases (fun _ => 1) (fun _ => -2) t
+
 def singleNNV {n m : Nat} (C : Fin m → Fin n → Rat) (d : Fin m → Rat) : NNVInstance where
   n := n
-  h := 2 * n + m
+  h := (1 + n) + m
   m := 1
   net :=
-    { w1 := fun j i => Fin.addCases (fun t => tentW1 n t i) (fun r => C r i) j
-      b1 := fun j => Fin.addCases (tentB1 n) d j
-      w2 := fun _ j => Fin.addCases (tentOutW n) (fun _ => 1) j
+    { w1 := fun j i => Fin.addCases (fun t => compactTentW1 n t i) (fun r => C r i) j
+      b1 := fun j => Fin.addCases (compactTentB1 n) d j
+      w2 := fun _ j => Fin.addCases (compactTentOutW n) (fun _ => 1) j
       b2 := fun _ => 0 }
 
-/-- The single output computes `∑ tent(x_i) + ∑ relu((C x)_r + d_r)` exactly. -/
+/-- Exact size of the compact single-output network: `n + m + 1` hidden ReLUs and `1` output. -/
+theorem singleNNV_size {n m : Nat} (C : Fin m → Fin n → Rat) (d : Fin m → Rat) :
+    (singleNNV C d).h = n + m + 1 ∧ (singleNNV C d).m = 1 :=
+  ⟨by simp only [singleNNV]; omega, rfl⟩
+
+/-- On `[0, 1]^n`, the `1 + n` compact tent neurons compute `∑ tent(x_i)` exactly. -/
+theorem compactTent_eval {n : Nat} (x : Fin n → Rat) (hbox : InUnitBox x) :
+    finSum (fun t : Fin (1 + n) =>
+      compactTentOutW n t *
+        relu (finSum (fun i => compactTentW1 n t i * x i) + compactTentB1 n t)) =
+      finSum (fun i => tent (x i)) := by
+  rw [finSum_append]
+  have h0 : finSum (fun _ : Fin 1 =>
+      compactTentOutW n (Fin.castAdd n 0) *
+        relu (finSum (fun i => compactTentW1 n (Fin.castAdd n 0) i * x i) +
+          compactTentB1 n (Fin.castAdd n 0))) = finSum x := by
+    have hnn : 0 ≤ finSum x := finSum_nonneg x (fun i => (hbox i).1)
+    simp only [finSum, compactTentOutW, compactTentW1, compactTentB1,
+      Fin.addCases_left, Rat.add_zero, Rat.zero_add, Rat.one_mul, relu_of_nonneg hnn]
+  have hleft :
+      finSum (fun j : Fin 1 =>
+        compactTentOutW n (Fin.castAdd n j) *
+          relu (finSum (fun i => compactTentW1 n (Fin.castAdd n j) i * x i) +
+            compactTentB1 n (Fin.castAdd n j))) = finSum x := by
+    have : ∀ j : Fin 1, j = 0 := fun j => Fin.ext (by omega)
+    simpa [finSum, this] using h0
+  have hright :
+      finSum (fun j : Fin n =>
+        compactTentOutW n (Fin.natAdd 1 j) *
+          relu (finSum (fun i => compactTentW1 n (Fin.natAdd 1 j) i * x i) +
+            compactTentB1 n (Fin.natAdd 1 j))) =
+      finSum (fun j : Fin n => (-2 : Rat) * relu (x j - 1 / 2)) := by
+    apply finSum_congr
+    intro j
+    simp only [compactTentOutW, compactTentW1, compactTentB1, Fin.addCases_right]
+    rw [finSum_single j 1 x]
+    have h1 : (1 : Rat) * x j + -(1 / 2 : Rat) = x j - 1 / 2 := by grind
+    rw [h1]
+  rw [hleft, hright, ← finSum_add]
+  apply finSum_congr
+  intro i
+  unfold tent
+  rw [relu_of_nonneg (hbox i).1]
+  grind
+
+/-- On `[0, 1]^n`, the single output computes `∑ tent(x_i) + ∑ relu((C x)_r + d_r)` exactly. -/
 theorem singleNNV_eval {n m : Nat} (C : Fin m → Fin n → Rat) (d : Fin m → Rat)
-    (x : Fin n → Rat) (o : Fin 1) :
+    (x : Fin n → Rat) (hbox : InUnitBox x) (o : Fin 1) :
     (singleNNV C d).net.eval x o =
       finSum (fun i => tent (x i)) +
         finSum (fun r => relu (finSum (fun i => C r i * x i) + d r)) := by
-  have ht := tentOut_eval (fun _ : Fin 1 => tentOutW n) (fun _ => 0) o rfl rfl x
-  dsimp only [FNN1.eval, FNN1.hidden] at ht
   dsimp only [FNN1.eval, FNN1.hidden, singleNNV]
-  rw [finSum_append, ← ht]
+  rw [finSum_append]
   simp only [Fin.addCases_left, Fin.addCases_right, Rat.add_zero, Rat.one_mul]
+  rw [compactTent_eval x hbox]
 
 /-- Corollary 1 at the network level: any `m + 1`-output instance made of the tent output and
-`m` linear rows is feasible iff its single-output collapse is. -/
+`m` linear rows is feasible iff its compact `(n + m + 1)`-ReLU single-output collapse is. -/
 theorem singleNNV_iff {n m : Nat} (C : Fin m → Fin n → Rat) (d : Fin m → Rat)
     (w2 : Fin (m + 1) → Fin (2 * n) → Rat) (b2 : Fin (m + 1) → Rat)
     (hw0 : w2 0 = tentOutW n) (hb0 : b2 0 = 0)
@@ -383,7 +437,8 @@ theorem singleNNV_iff {n m : Nat} (C : Fin m → Fin n → Rat) (d : Fin m → R
   dsimp only at h0 hr
   have hsingle := single_output_collapse _ hnn (fun r => finSum (fun i => C r i * x i) + d r)
   have hgoal : (∀ o : Fin 1, (singleNNV C d).net.eval x o ≤ 0) ↔ _ :=
-    Iff.trans ⟨fun h => singleNNV_eval C d x 0 ▸ h 0, fun h o => singleNNV_eval C d x o ▸ h⟩ hsingle
+    Iff.trans ⟨fun h => singleNNV_eval C d x hbox 0 ▸ h 0,
+      fun h o => singleNNV_eval C d x hbox o ▸ h⟩ hsingle
   refine Iff.trans ?_ hgoal.symm
   constructor
   · intro h

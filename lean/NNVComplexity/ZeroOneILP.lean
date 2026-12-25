@@ -95,9 +95,15 @@ theorem reduceILP_size {n m : Nat} (inst : ILPInstance n m) :
 
 /-! ### Single-Output Variant -/
 
-/-- Single-output `0-1 ILP` reduction with `2n + m` ReLUs. -/
+/-- Single-output `0-1 ILP` reduction with `n + m + 1` ReLUs (`1 + n` compact tent neurons
+plus `m` row violation neurons). -/
 def reduceILPSingle {n m : Nat} (inst : ILPInstance n m) : NNVInstance :=
   singleNNV inst.A (fun r => -(inst.b r))
+
+/-- Exact size of `reduceILPSingle`: `n + m + 1` hidden ReLUs and `1` output. -/
+theorem reduceILPSingle_size {n m : Nat} (inst : ILPInstance n m) :
+    (reduceILPSingle inst).h = n + m + 1 ∧ (reduceILPSingle inst).m = 1 :=
+  singleNNV_size _ _
 
 /-- `inst` is feasible iff its single-output network is ReLU-NNV feasible. -/
 theorem reduceILPSingle_correct {n m : Nat} (inst : ILPInstance n m) :
