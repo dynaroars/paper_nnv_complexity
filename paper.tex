@@ -117,7 +117,7 @@
 \newcommand{\ilp}{\texorpdfstring{\textup{\textsc{0-1~ILP}}}{0-1 ILP}}
 \newcommand{\vcover}{\texorpdfstring{\textup{\textsc{VertexCover}}}{VertexCover}}
 
-\title{\textbf{Understanding the $\NP$-Completeness of ReLU Neural Network Verification:\\ From 3-SAT to 0-1 ILP and Vertex Cover}}
+\title{\textbf{Understanding the $\NP$-Completeness of ReLU Neural Network Verification:\\ Unified Reductions and Lean~4 Formalization}}
 \author{ThanhVu Nguyen \\ {\small Department of Computer Science, George Mason University}}
 \date{}
 
@@ -163,7 +163,8 @@ Specifically, we make four contributions:
   It adapts the S\"alzer--Lange gadget to use one unstable ReLU per variable instead of two.
   \item \textbf{Three unified 1-hidden-layer reductions (\autoref{sec:3sat}--\autoref{sec:vc}):} We prove polynomial-time reductions from \tsat{} (a close variant of S\"alzer and Lange's Theorem~4.2, with a single-output form essentially matching their Theorem~4.1), \ilp{}, and \vcover{}, each with network diagrams, worked numerical examples, and a 1-hidden-layer single-output collapse.
   \item \textbf{Connection to practical BaB verifiers (\autoref{sec:comparison}):} We compare all three reductions and show algebraically why triangle LP relaxations collapse the tent penalty to zero and how branching on one ReLU forces its variable to be binary.
-  \item \textbf{Zero-dependency \lean{} mechanization (\autoref{sec:lean}):} We formalize 1-hidden-layer networks over $[0, 1]^n$ with rational arithmetic and $\le 0$ output constraints, the tent lemma, and both output forms of all three reductions in pure \lean{}~\cite{demoura2021lean4}, and mechanically refute the 2017 \reluplex{} discretization constraints while verifying their 2022 journal repair.
+  \item \textbf{Zero-dependency \lean{} mechanization (\autoref{sec:lean}):} To rule out subtle discretization bugs like the 2017 \reluplex{} flaw, we formalize 1-hidden-layer networks over $[0, 1]^n$ (with rational arithmetic and $\le 0$ output constraints), the tent lemma, and both output forms of all three reductions in pure \lean{}~\cite{demoura2021lean4}.
+  We also mechanically refute the 2017 \reluplex{} constraints, verify their 2022 journal repair, and re-check the proofs with the independent \code{lean4lean} and \code{nanoda} kernels.
 \end{itemize}
 
 \section{Preliminaries and Membership in \texorpdfstring{$\NP$}{NP}}\label{sec:prelim}
@@ -193,9 +194,7 @@ Here, a \emph{polyhedral} region is the set of points satisfying a finite list o
 Thus, \nnvprob{} searches for a counterexample: to prove that a network always outputs a safe score $y > 0$ on $[0, 1]^n$, we set $\psi_{\text{out}}$ to the unsafe condition $y \le 0$ and ask whether any violating input $x$ exists.
 The network satisfies $\phi_{\text{in}} \implies \phi_{\text{out}}$ if and only if the \nnvprob{} instance has no solution (\texttt{unsat}).
 
-We measure the bit-size $|I|$ of an instance $I = (N, \phi_{\text{in}}, \psi_{\text{out}})$ by the binary length of the network and both specifications, including their dimensions and all matrix and vector entries (even zeros), encoding each rational as a signed numerator and a positive denominator in binary.
-For the source problems, we list variables and clauses, ILP variables and dense rows, or vertices and edges explicitly, so the source length bounds $n$ even when some variables never occur or some vertices are isolated.
-Polynomial time therefore means polynomial in the number of bits needed to write down an instance.
+As usual, polynomial time means polynomial in the bit-size $|I|$ of the input, i.e., the number of bits needed to write down the network's dimensions, rational weights, biases, and specification inequalities in binary.
 
 To prove that \nnvprob{} is $\NP$-complete, we must show both membership in $\NP$ (\autoref{thm:in-np}) and $\NP$-hardness (\autoref{sec:3sat}--\autoref{sec:vc}).
 At first glance, $\NP$ membership may look trivial: just guess a counterexample $x \in \mathbb{R}^n$ and evaluate $N(x)$.
@@ -337,7 +336,7 @@ A sum of non-negative numbers is at most $0$ if and only if every term equals $0
 \end{proof}
 
 \begin{remark}[Integer parameters]\label{rem:integer-tent}
-By positive homogeneity, $2\,\relu{x_i-1/2}=\relu{2x_i-1}$.
+Since scaling a ReLU's input by $2$ scales its output by $2$, we have $2\,\relu{x_i - \frac{1}{2}} = \relu{2x_i - 1}$.
 Thus we can implement the same tent with integer weights and biases by changing the shifted neuron's input weight to $2$, bias to $-1$, and output weight to $-1$.
 This preserves the hidden layer width and every output under exact real arithmetic.
 The \lean{} theorem \code{tent\_integer} proves the identity over $\mathbb{Q}$.
@@ -406,7 +405,7 @@ Formally, given $\Phi = \bigwedge_{j=1}^k (\ell_{j,1} \lor \ell_{j,2} \lor \ell_
 
 \begin{theorem}[Correctness of the \tsat{} Reduction]\label{thm:3sat}
 The \tsat{} formula $\Phi$ is satisfiable if and only if $(N_\Phi, \phi_{\text{in}}, \psi_{\text{out}})$ is a feasible instance of \nnvprob{}.
-Moreover, $N_\Phi$ has $1$ hidden layer, $2n$ ReLU neurons, $k + 1$ outputs, and $O(n + k)$ non-zero weights (polynomial size in dense matrix form as well), so we can construct it in polynomial time.
+Moreover, $N_\Phi$ has $1$ hidden layer, $2n$ ReLU neurons, $k + 1$ outputs, and $O(n + k)$ non-zero weights, so we can construct it in polynomial time.
 \end{theorem}
 
 \begin{proof}
@@ -528,7 +527,7 @@ Given $(A, b)$, we build $N_{A,b} : \mathbb{R}^n \to \mathbb{R}^{m+1}$ by wiring
 
 \begin{theorem}[Correctness of the \ilp{} Reduction]\label{thm:ilp}
 There exists $x \in \{0, 1\}^n$ satisfying $Ax \le b$ if and only if $(N_{A,b}, \phi_{\text{in}}, \psi_{\text{out}})$ is a feasible instance of \nnvprob{}.
-The network $N_{A,b}$ has $1$ hidden layer, $2n$ ReLU neurons, $m + 1$ outputs, and polynomial bit-size (with $O(n + \mathrm{nnz}(A))$ non-zero weights and $O(n^2 + |A| + |b|)$ dense size).
+The network $N_{A,b}$ has $1$ hidden layer, $2n$ ReLU neurons, $m + 1$ outputs, and polynomial size in $(A, b)$.
 \end{theorem}
 
 \begin{proof}
@@ -666,7 +665,7 @@ z = \sum_{v \in V} (h_v^+ - 2 h_v^-) + \relu{\sum_{v \in V} x_v - k} + \sum_{e=(
 
 \begin{theorem}[Strong $\NP$-Completeness via \vcover{}]\label{thm:vc}
 The graph $G$ has a vertex cover of size at most $k$ if and only if $(N_{G,k}, \phi_{\text{in}}, \psi_{\text{out}})$ is a feasible instance of \nnvprob{}.
-The network $N_{G,k}$ has $1$ hidden layer, $2n$ ReLU neurons, $m + 2$ outputs, $O(n + m)$ non-zero weights ($O(n^2 + nm)$ entries in dense form), and every weight lies in $\{-2, 0, 1\}$ (constant magnitude independent of $n$ and $m$).
+The network $N_{G,k}$ has $1$ hidden layer, $2n$ ReLU neurons, $m + 2$ outputs, $O(n + m)$ non-zero weights, and every weight lies in $\{-2, 0, 1\}$ (constant magnitude independent of $n$ and $m$).
 \end{theorem}
 
 \begin{proof}
@@ -863,7 +862,7 @@ Splitting $h_i^-$ at $x_i = \frac{1}{2}$ restores the exact red lines and forces
 All three reductions expose the same bottleneck faced by practical verifiers~\cite{wang2021beta,duong2025neuralsat}.
 Tools such as \crown{} and \tool{} first replace each unstable ReLU with a convex relaxation, splitting the neuron into active and inactive cases only when the relaxation is too loose.
 The tightest single-neuron convex relaxation is a triangle, and faster abstract domains such as DeepPoly~\cite{singh2019abstract} keep only one of its two lower bounds, so they admit every spurious point discussed below.
-On $x_i \in [0, 1]$, the pass-through neuron $h_i^+ = \relu{x_i}$ is always active ($h_i^+ = x_i$), whereas $h_i^- = \relu{x_i - \frac{1}{2}}$ crosses zero and relaxes to the triangle $h_i^- \ge 0$, $h_i^- \ge x_i - \frac{1}{2}$, and $h_i^- \le \frac{1}{2} x_i$ (\autoref{fig:relax}(a)).
+On $x_i \in [0, 1]$, the pass-through neuron $h_i^+ = \relu{x_i}$ is always active ($h_i^+ = x_i$), whereas $h_i^- = \relu{x_i - \frac{1}{2}}$ crosses zero and relaxes to a triangle bounded below by $h_i^- \ge 0$ and $h_i^- \ge x_i - \frac{1}{2}$, and above by the line connecting its endpoints $(0, 0)$ and $(1, \frac{1}{2})$, namely $h_i^- \le \frac{1}{2} x_i$ (\autoref{fig:relax}(a)).
 
 Along the upper edge $h_i^- = \frac{1}{2} x_i$ of this triangle, the relaxed tent penalty vanishes:
 \[
@@ -999,13 +998,14 @@ Tightening the output range to $[\frac{\epsilon}{2}, \epsilon]$, as in the 2022 
 These theorems check the rational gadget and clause-sum constraints directly and do not formalize the full multi-layer \reluplex{} network reduction or the $\NP$-membership argument of Katz et al.
 Even at 62 lines, this experiment shows the practical value of mechanizing NNV complexity arguments: subtle piecewise-linear arithmetic slips that can survive manual review are blocked as soon as a proof assistant demands a complete backward soundness proof.
 
-\subsection{Axiom Audit, Independent Checking, and Scope}\label{sec:lean-scope}
-Running \code{\#print axioms} in \code{NNVComplexity.lean} confirms that all twelve audited theorems depend only on \lean{}'s three standard foundational axioms (\code{propext}, \code{Classical.choice}, \code{Quot.sound}), with zero \code{sorryAx} and zero custom axioms.
-To guard against bugs in \lean{}'s C++ kernel, we also exported the dependency closure of all twelve theorems via \code{lean4export} and re-checked all 3,818 declarations from scratch with the independent \code{lean4lean} kernel (passing in $\sim$2 seconds with zero errors).
-Our mechanization targets the NNV-specific core (feasibility equivalences, explicit network dimensions, and constant weight bounds) where subtle arithmetic and encoding bugs arise~\cite{salzer2023reachability}.
-It does not cover $\NP$ membership (\autoref{thm:in-np}), networks with more than one hidden layer, or encoding length and running time.
-General complexity infrastructure outside NNV, such as Khachiyan's ellipsoid LP solver (\autoref{thm:in-np}) and formal Turing-machine step bounds, is orthogonal and would require a large standalone library.
-Because our reduction functions are explicit, computable maps, they can plug straight into a \lean{} complexity library (e.g., \cslib{}) without changing our proofs.
+\subsection{Verification Trust and Scope}\label{sec:lean-scope}
+Running \code{\#print axioms} in \code{NNVComplexity.lean} confirms that all twelve audited theorems use only \lean{}'s three standard axioms (\code{propext}, \code{Classical.choice}, and \code{Quot.sound}), with zero \code{sorryAx} and zero custom axioms.
+To reduce reliance on \lean{}'s built-in C++ kernel, we also exported the full proof closure of all twelve theorems via \code{lean4export} and re-checked it from scratch using two independent external typecheckers: \code{lean4lean} (written in \lean{}, $\sim$2\,s) and \code{nanoda} (written in Rust, $\sim$0.4\,s, enforcing the same three-axiom allowlist).
+Both external checkers passed with zero typechecking errors.
+
+In scope, our mechanization covers the NNV-specific core (feasibility equivalences, explicit network dimensions, and constant weight bounds) where subtle arithmetic and encoding bugs arise~\cite{salzer2023reachability}.
+It does not formalize $\NP$ membership (\autoref{thm:in-np}), multi-hidden-layer networks, or bit-length and running-time bounds, since general complexity infrastructure such as Khachiyan's ellipsoid LP solver and Turing-machine step counts is orthogonal to NNV.
+Because our reductions are explicit, computable functions, they can plug straight into a \lean{} complexity library (e.g., \cslib{}) without changing our proofs.
 
 \section{Related Work}\label{sec:related}
 
@@ -1033,8 +1033,8 @@ We hope this unified treatment and lightweight mechanization serve both as an ac
 We thank members of the \href{https://roars.dev}{ROARS Lab} (\url{https://roars.dev}) at George Mason University for helpful discussions and feedback on this work.
 
 \paragraph{Disclosure of LLM Assistance}
-We used large language models (LLMs) as an assistive tool under our direction and iterative guidance, primarily to help draft and polish prose, format LaTeX and TikZ figures, and script \lean{} proofs.
-All core reductions, weight bounds, and \reluplex{} gadget checks are independently verified by the \lean{} kernel with zero \code{sorry} and only the standard foundational axioms (\autoref{sec:lean}).
+Large language models (LLMs) were used as a writing and coding assistant (prose drafting and editing, LaTeX/TikZ formatting, and \lean{} proof scripting) under the author's direction.
+All core reductions, weight bounds, and \reluplex{} gadget checks are independently verified by the \lean{} kernel, \code{lean4lean}, and \code{nanoda} with zero \code{sorry} (\autoref{sec:lean}).
 
 {\footnotesize
 \bibliographystyle{abbrv}
