@@ -7,4 +7,5 @@
 *.out
 *.synctex.gz
 *.toc
+arxiv-submission.tar.gz
 lean/.lake/

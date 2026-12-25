@@ -1,3 +1,4 @@
+\pdfoutput=1
 \documentclass[11pt]{article}
 \usepackage[margin=1in]{geometry}
 \usepackage[T1]{fontenc}
@@ -28,6 +29,7 @@
   morecomment=[s]{/-}{-/},
   morestring=[b]",
 }
+
 \lstset{
   language=Lean4,
   basicstyle=\ttfamily\scriptsize,
@@ -130,7 +132,7 @@ Where S\"alzer and Lange's Boolean gadget uses two unstable ReLUs per variable, 
 
 Using this single gadget, we give three polynomial-time reductions into 1-hidden-layer ReLU networks, each yielding strong $\NP$-completeness: (i) a close variant of S\"alzer and Lange's \tsat{} reduction alongside a review of Katz et al.\ (2017) and S\"alzer--Lange (2023), (ii) a direct reduction from \ilp{} feasibility, and (iii) a graph reduction from \vcover{} with small constant weights.
 Comparing all three reductions ties worst-case \nnvprob{} hardness to SAT/SMT case splitting, MILP integrality gaps, and the looseness of triangle LP relaxations in Branch-and-Bound verifiers.
-Finally, we mechanize the 1-hidden-layer unit-box \nnvprob{} model, the tent lemma, and both multi-output and single-output forms of all three reductions in zero-dependency \lean{} (1,109 lines, 49 theorems, zero \texttt{sorry}).
+Finally, we mechanize the 1-hidden-layer unit-box \nnvprob{} model, the tent lemma, and both multi-output and single-output forms of all three reductions in zero-dependency \lean{} (1,109 lines, 49 theorems, zero \texttt{sorry}), and mechanically refute the 2017 \reluplex{} discretization constraints while verifying their 2022 journal fix.
 \end{abstract}
 
 \section{Introduction}\label{sec:intro}
@@ -150,7 +152,7 @@ Katz et al.~\cite{katz2017reluplex} gave the classic \tsat{} reduction in the \r
 The journal version of \reluplex{}~\cite{katz2022reluplex} repairs the variable encoding but keeps the original membership argument, while S\"alzer and Lange~\cite{salzer2023reachability} repair both and give a 1-hidden-layer \tsat{} reduction.
 Separately, Weng et al.~\cite{weng2018towards} reduced from \textsc{Set-Cover} to prove hardness of approximating minimum $\ell_1$ adversarial distortion.
 
-Building on S\"alzer and Lange's 1-hidden-layer construction, we present a unified treatment of \nnvprob{} $\NP$-completeness across three structurally different source problems (\tsat{}, \ilp{}, and \vcover{}).
+Although any single reduction suffices for $\NP$-hardness, unifying \tsat{}, \ilp{}, and \vcover{} around one tent gadget isolates binary discretization as the common barrier and links \nnvprob{} to three distinct algorithmic views.
 A \tsat{} reduction exposes the Boolean-decision structure of unstable ReLUs, linking complete verifiers to Satisfiability Modulo Theories (SMT) methods such as case splitting (DPLL(T))~\cite{katz2017reluplex} and conflict learning (CDCL)~\cite{duong2025neuralsat}.
 A \ilp{} reduction exposes the integrality gap between fractional and binary points, mirroring Mixed-Integer Linear Programming (MILP) encodings~\cite{tjeng2019evaluating} and LP bounds in BaB verifiers~\cite{wang2021beta}.
 A \vcover{} reduction provides a visual graph view of sparse constraints and a global budget with constant weights in $\{-2, 0, 1\}$, alongside the strong $\NP$-completeness already obtained from \tsat{} and \ilp{}.
@@ -161,7 +163,7 @@ Specifically, we make four contributions:
   It adapts the S\"alzer--Lange gadget to use one unstable ReLU per variable instead of two.
   \item \textbf{Three unified 1-hidden-layer reductions (\autoref{sec:3sat}--\autoref{sec:vc}):} We prove polynomial-time reductions from \tsat{} (a close variant of S\"alzer and Lange's Theorem~4.2, with a single-output form essentially matching their Theorem~4.1), \ilp{}, and \vcover{}, each with network diagrams, worked numerical examples, and a 1-hidden-layer single-output collapse.
   \item \textbf{Connection to practical BaB verifiers (\autoref{sec:comparison}):} We compare all three reductions and show algebraically why triangle LP relaxations collapse the tent penalty to zero and how branching on one ReLU forces its variable to be binary.
-  \item \textbf{Zero-dependency \lean{} mechanization (\autoref{sec:lean}):} We formalize 1-hidden-layer networks over $[0, 1]^n$ with rational arithmetic and $\le 0$ output constraints, the tent lemma, both output forms of all three reductions, and rational checks of the \reluplex{} constraints in pure \lean{}~\cite{demoura2021lean4}.
+  \item \textbf{Zero-dependency \lean{} mechanization (\autoref{sec:lean}):} We formalize 1-hidden-layer networks over $[0, 1]^n$ with rational arithmetic and $\le 0$ output constraints, the tent lemma, and both output forms of all three reductions in pure \lean{}~\cite{demoura2021lean4}, and mechanically refute the 2017 \reluplex{} discretization constraints while verifying their 2022 journal repair.
 \end{itemize}
 
 \section{Preliminaries and Membership in \texorpdfstring{$\NP$}{NP}}\label{sec:prelim}
@@ -997,8 +999,9 @@ Tightening the output range to $[\frac{\epsilon}{2}, \epsilon]$, as in the 2022 
 These theorems check the rational gadget and clause-sum constraints directly and do not formalize the full multi-layer \reluplex{} network reduction or the $\NP$-membership argument of Katz et al.
 Even at 62 lines, this experiment shows the practical value of mechanizing NNV complexity arguments: subtle piecewise-linear arithmetic slips that can survive manual review are blocked as soon as a proof assistant demands a complete backward soundness proof.
 
-\subsection{Axiom Audit and Scope}\label{sec:lean-scope}
+\subsection{Axiom Audit, Independent Checking, and Scope}\label{sec:lean-scope}
 Running \code{\#print axioms} in \code{NNVComplexity.lean} confirms that all twelve audited theorems depend only on \lean{}'s three standard foundational axioms (\code{propext}, \code{Classical.choice}, \code{Quot.sound}), with zero \code{sorryAx} and zero custom axioms.
+To guard against bugs in \lean{}'s C++ kernel, we also exported the dependency closure of all twelve theorems via \code{lean4export} and re-checked all 3,818 declarations from scratch with the independent \code{lean4lean} kernel (passing in $\sim$2 seconds with zero errors).
 Our mechanization targets the NNV-specific core (feasibility equivalences, explicit network dimensions, and constant weight bounds) where subtle arithmetic and encoding bugs arise~\cite{salzer2023reachability}.
 It does not cover $\NP$ membership (\autoref{thm:in-np}), networks with more than one hidden layer, or encoding length and running time.
 General complexity infrastructure outside NNV, such as Khachiyan's ellipsoid LP solver (\autoref{thm:in-np}) and formal Turing-machine step bounds, is orthogonal and would require a large standalone library.
@@ -1027,13 +1030,13 @@ We mechanically check both output forms of all three reductions over the 1-hidde
 We hope this unified treatment and lightweight mechanization serve both as an accessible NNV teaching resource and as a clean starting point for formalizing complexity results on richer architectures (e.g., Transformers and non-ReLU activations).
 
 \paragraph{Acknowledgments}
-This work was developed in the \href{https://roars.dev}{ROARS Lab} (\url{https://roars.dev}) at George Mason University.
+We thank members of the \href{https://roars.dev}{ROARS Lab} (\url{https://roars.dev}) at George Mason University for helpful discussions and feedback on this work.
 
 \paragraph{Disclosure of LLM Assistance}
 We used large language models (LLMs) as an assistive tool under our direction and iterative guidance, primarily to help draft and polish prose, format LaTeX and TikZ figures, and script \lean{} proofs.
 All core reductions, weight bounds, and \reluplex{} gadget checks are independently verified by the \lean{} kernel with zero \code{sorry} and only the standard foundational axioms (\autoref{sec:lean}).
 
-{\small
+{\footnotesize
 \bibliographystyle{abbrv}
 \bibliography{paper}
 }
