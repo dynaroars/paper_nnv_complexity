@@ -204,7 +204,8 @@ The problem asks whether there exists an input $x \in \mathbb{R}^n$ such that $\
 \end{definition}
 
 Here, a \emph{polyhedral} region is the set of points satisfying a finite list of linear inequalities (e.g., an input box $0 \le x_i \le 1$ or an output threshold $y_1 \le 0$).
-Thus, \nnvprob{} searches for a counterexample: to prove that a network always outputs a safe score $y > 0$ on $[0, 1]^n$, we set $\psi_{\text{out}}$ to the unsafe condition $y \le 0$ and ask whether any violating input $x$ exists.
+In other words, \nnvprob{} searches for a counterexample.
+To prove that a network always outputs a safe score $y > 0$ on $[0, 1]^n$, we set $\psi_{\text{out}}$ to the unsafe condition $y \le 0$ and ask whether any violating input $x$ exists.
 The network satisfies $\phi_{\text{in}} \implies \phi_{\text{out}}$ if and only if the \nnvprob{} instance has no solution (\texttt{unsat}).
 
 Finding a counterexample is therefore $\NP$-complete, while proving safety (its complement) is $\mathsf{coNP}$-complete; following standard NNV usage, we refer to both as verification.
@@ -216,7 +217,7 @@ To prove that \nnvprob{} is $\NP$-complete, we must show both membership in $\NP
 At first glance, $\NP$ membership may look trivial: just guess a counterexample $x \in \mathbb{R}^n$ and evaluate $N(x)$.
 However, a real input $x \in \mathbb{R}^n$ could be irrational or require exponentially many bits to write down.
 Guessing $x$ directly is therefore incomplete without a witness-size bound.
-\autoref{thm:in-np} avoids guessing $x$ altogether: we instead guess the \emph{discrete} active/inactive branch of every ReLU neuron, reducing the check to a plain rational LP.
+Instead of guessing $x$ directly, \autoref{thm:in-np} guesses the \emph{discrete} active/inactive branch of every ReLU neuron, which reduces the check to a plain rational LP.
 
 \begin{theorem}[Membership in $\NP$]\label{thm:in-np}
 \nnvprob{} is in $\NP$.
@@ -512,7 +513,8 @@ y_2 = -h_1^+ + h_2^+ - h_3^+ + 2.
 Whereas \tsat{} translates Boolean negation and disjunction into real arithmetic, \ilp{} feasibility is already expressed as linear inequalities over binary variables.
 A \ilp{} is a linear program in which every variable is restricted to $\{0, 1\}$ (e.g., yes/no decisions such as selecting an item or flipping a switch).
 Relaxing $x \in \{0, 1\}^n$ to $x \in [0, 1]^n$ yields a polynomial-time LP, whereas enforcing binary values makes feasibility $\NP$-complete.
-Because an affine layer computes $Ax - b$ directly, bridging LP and \ilp{} requires only the tent gadget; this complements the reverse MILP encoding of \nnvprob{} using one binary indicator variable per ReLU~\cite{tjeng2019evaluating}.
+Because an affine layer computes $Ax - b$ directly, bridging LP and \ilp{} requires only the tent gadget.
+This complements the reverse MILP encoding of \nnvprob{}, which introduces one binary indicator variable per ReLU~\cite{tjeng2019evaluating}.
 
 \begin{definition}[\ilp{} Feasibility]\label{def:ilp}
 Given a rational matrix $A \in \mathbb{Q}^{m \times n}$ and vector $b \in \mathbb{Q}^m$, \ilp{} asks whether there exists a binary vector $x \in \{0, 1\}^n$ such that $A x \le b$.
@@ -549,7 +551,8 @@ Combining both equivalences gives an exact bijection between binary solutions of
 \end{proof}
 
 Some complexity formulations and benchmarks restrict the network to a single scalar output (e.g., one safety margin $z \le 0$) rather than $m + 1$ outputs.
-We can collapse all $m + 1$ inequalities into one without losing equivalence: for each row $y_r \le 0$, a ReLU neuron $u_r = \relu{y_r}$ measures its non-negative \emph{violation} ($0$ when satisfied, positive when violated), and we require $z = y_0 + \sum_{r=1}^m u_r \le 0$.
+We can collapse all $m + 1$ inequalities into one without losing equivalence.
+For each row $y_r \le 0$, a ReLU neuron $u_r = \relu{y_r}$ measures its non-negative \emph{violation} ($0$ when satisfied, positive when violated), and we require $z = y_0 + \sum_{r=1}^m u_r \le 0$.
 
 Moreover, because every $y_r(x)$ is affine in $x$ and $\sum_{i=1}^n x_i \ge 0$ on $[0, 1]^n$, we no longer need $n$ separate pass-through neurons $h_i^+ = \relu{x_i}$ in the single-output form.
 One shared neuron $h_{\text{sum}} = \relu{\sum_{i=1}^n x_i}$ computes $\sum_{i=1}^n x_i$ directly, cutting the hidden width from $2n + m$ down to $n + m + 1$ ReLUs.
@@ -967,7 +970,8 @@ theorem tentSum_le_zero_iff {n : Nat} {x : Fin n → Rat} (hbox : InUnitBox x) :
 
 \noindent
 \code{ReLUNNV.lean} (453 LOC, 26 theorems) also proves the single-output equivalence~\autoref{eq:single-out} of~\autoref{cor:single-out} as \code{single\_output\_collapse}.
-It then builds the compact single-output network itself: \code{singleNNV} has $n + m + 1$ ReLUs (proved by \code{singleNNV\_size}, sharing one pass-through sum neuron $\relu{\sum_i x_i}$) and one output for any $m$ affine constraints, and \code{singleNNV\_iff} proves it equivalent to the multi-output network.
+It also defines the compact single-output network \code{singleNNV} for any $m$ affine constraints, sharing one pass-through sum neuron $\relu{\sum_i x_i}$.
+The theorem \code{singleNNV\_size} proves that it uses $n + m + 1$ ReLUs and one output, and \code{singleNNV\_iff} proves it equivalent to the multi-output network.
 Building on these shared evaluators, each reduction lives in a separate module:
 {\emergencystretch=2em
 \begin{itemize}
@@ -1021,7 +1025,8 @@ theorem journal_needs_small_eps : ∃ x, JournalAccepts allClauses (2 / 5) x
 
 \noindent
 Tightening the variable-gadget range to $[\frac{\epsilon}{2}, \epsilon]$ (\code{JournalAccepts}, matching the 2022 journal gadget~\cite{katz2022reluplex}) forces every input $x_i$ within $\frac{\epsilon}{2}$ of $0$ or $1$ (\code{reluplexGadget\_journal\_iff}).
-However, \code{journal\_needs\_small\_eps} shows that this range alone is not enough when paired with the 2017 clause-sum range $[k(1 - \epsilon), k]$: at $\epsilon = \frac{2}{5}$ and $x = (0, 0, 0)$, seven of the eight clauses of \code{allClauses} output $1$ and $7 \in [4.8, 8]$.
+However, \code{journal\_needs\_small\_eps} shows that this range alone is not enough when paired with the 2017 clause-sum range $[k(1 - \epsilon), k]$.
+For example, at $\epsilon = \frac{2}{5}$ and $x = (0, 0, 0)$, seven of the eight clauses of \code{allClauses} output $1$ and $7 \in [4.8, 8]$, so the constraints accept an unsatisfiable formula.
 Adding the small-$\epsilon$ bound $\epsilon(k + 3) < 1$ restores soundness (\code{journal\_sound}).
 
 These theorems check the rational gadget and clause-sum constraints directly and do not formalize the full multi-layer \reluplex{} network or the $\NP$-membership sketch of Katz et al.
@@ -1061,11 +1066,14 @@ Unlike prior single-reduction treatments, we frame \tsat{} and \vcover{} as conc
 
 \section{Conclusion}\label{sec:conclusion}
 
-In all three constructions, hardness enters only through the tent gadget: without it, every instance is a linear program.
-Framing \tsat{} and \vcover{} as explicit instances of the \ilp{} construction shows how one 1-hidden-layer network schema connects \nnvprob{} to SAT/SMT case splitting, MILP integrality gaps, and triangle LP relaxations in BaB verifiers, while sharing one pass-through sum neuron trims the single-output width to $n + m + 1$ ReLUs.
+In all three constructions, hardness enters only through the tent gadget.
+In other words, without binary enforcement, every instance reduces to a plain linear program.
+Framing \tsat{} and \vcover{} as explicit instances of the \ilp{} construction shows how one 1-hidden-layer network connects \nnvprob{} to SAT/SMT case splitting, MILP integrality gaps, and triangle LP relaxations in BaB verifiers.
+Moreover, sharing a single pass-through sum neuron trims the single-output hidden width to $n + m + 1$ ReLUs.
 
-Mechanizing these reductions in zero-dependency \lean{} proved both lightweight and practical for checking real-arithmetic encodings, mechanically refuting the 2017 \reluplex{} constraints and confirming the $\epsilon(k + 3) < 1$ soundness bound for the repaired gadget.
-Natural next steps are extending this lightweight mechanization to non-ReLU activations (e.g., sigmoid, GeLU) and decidable fixed-width quantized fragments of transformer encoders~\cite{salzer2024transformer}.
+Mechanizing these reductions in zero-dependency \lean{} proved both lightweight and practical for checking real-arithmetic encodings.
+In particular, it refutes the 2017 \reluplex{} constraints and confirms the $\epsilon(k + 3) < 1$ soundness bound for the repaired variable gadget.
+Natural next steps include extending this mechanization to non-ReLU activations (e.g., sigmoid, GeLU) and decidable fixed-width quantized fragments of transformer encoders~\cite{salzer2024transformer}.
 
 \paragraph{Acknowledgments}
 We thank members of the \href{https://roars.dev}{ROARS Lab} (\url{https://roars.dev}) at George Mason University for helpful discussions and feedback on this work.
