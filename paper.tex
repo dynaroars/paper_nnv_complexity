@@ -126,15 +126,15 @@
 \maketitle
 
 \begin{abstract}
-Neural network verification (NNV) checks whether a trained network satisfies a formal input-output specification over a continuous region, yet deciding counterexample existence for feedforward ReLU networks is $\NP$-complete.
-The classic \tsat{} reduction of Katz et al.\ (2017) relied on multi-layer clause gadgets and contained a discretization bug admitting fractional ``phantom'' solutions (e.g., setting all variables to $0.5$).
-Building on S\"alzer and Lange's 1-hidden-layer construction, we present a self-contained, \lean{}-mechanized treatment of \nnvprob{} $\NP$-completeness using a piecewise-linear \emph{tent} gadget.
-Our tent uses one unstable ReLU and one always-active pass-through neuron per variable instead of two unstable ReLUs.
-In the single-output form, sharing one pass-through neuron across all inputs cuts the discretization layer from two ReLUs per variable to one per variable plus a single shared neuron, strictly improving on S\"alzer and Lange's hidden width.
+Neural network verification (NNV) proves whether a trained network satisfies a formal input-output specification over a continuous region, yet deciding counterexample existence for feedforward ReLU networks is $\NP$-complete.
+Establishing this result cleanly has proved subtle: the classic \tsat{} reduction of Katz et al.\ (2017) contained a discretization flaw admitting fractional ``phantom'' inputs (e.g., setting all variables to $0.5$).
+To provide a mechanically checked foundation, we first refute the 2017 \reluplex{} constraints in \lean{} by showing that the all-$0.5$ input passes on every 3-CNF formula, including an unsatisfiable eight-clause formula.
+Building on S\"alzer and Lange's 1-hidden-layer approach, we then rule out fractional inputs using a piecewise-linear \emph{tent} gadget that forces continuous inputs in $[0, 1]^n$ to be binary $\{0, 1\}^n$ with one unstable ReLU per variable.
 
-We apply this tent gadget to one \ilp{} construction and present \tsat{} and \vcover{} directly as concrete instances, tying worst-case hardness to SAT/SMT case splitting, MILP integrality gaps, and triangle LP relaxations in Branch-and-Bound verifiers.
-Our zero-dependency \lean{} formalization (1,328 lines, 63 theorems, zero \texttt{sorry}) verifies correctness and sizes for both output forms of all three reductions and is independently re-checked by \code{lean4lean} and \code{nanoda}.
-It also refutes the 2017 \reluplex{} constraints via an unsatisfiable eight-clause formula, characterizes the 2022 journal variable gadget, and proves that pairing that gadget with the 2017 clause-sum constraint is sound when the tolerance parameter is sufficiently small (while showing a looser tolerance bound alone fails).
+Rather than stopping at a single \tsat{} reduction, we also formalize 1-hidden-layer reductions from \ilp{} (which fits neural networks naturally via linear inequalities over binary variables) and \vcover{} (whose sparse graph structure shows how fractional inputs fool LP relaxations).
+We show that once the tent gadget enforces binary inputs, all three are exact instances of one \ilp{} construction, and admit a compact single-output form that strictly improves on S\"alzer and Lange's hidden width.
+Presenting all three directly connects worst-case NNV hardness to distinct solver views: SAT/SMT case splitting, MILP integrality gaps, and triangle LP relaxations in Branch-and-Bound verifiers.
+Our zero-dependency \lean{} formalization (1,328 lines, 63 theorems, zero \texttt{sorry}) verifies correctness and sizes for both output forms of all three reductions, along with the \reluplex{} constraint checks, and is independently re-checked by \code{lean4lean} and \code{nanoda}.
 \end{abstract}
 
 \section{Introduction}\label{sec:intro}
@@ -160,6 +160,8 @@ We first encoded the 2017 \reluplex{} discretization constraints in \lean{} and 
 In fact, we mechanically refute the 2017 constraints by showing that the all-$0.5$ input passes on every 3-CNF formula (extending S\"alzer and Lange's observation that the variable gadget accepts all of $[0, 1]$), including an unsatisfiable eight-clause formula.
 %Pairing the 2022 journal variable-gadget range $[\frac{\epsilon}{2}, \epsilon]$ with the 2017 clause-sum range, we also confirm in \lean{} that soundness fails at $\epsilon = \frac{2}{5}$ and holds under Katz et al.'s assumed condition $\epsilon(k + 3) < 1$.
 
+To rule out such fractional inputs, we build on S\"alzer and Lange's 1-hidden-layer approach and design a piecewise-linear \emph{tent} gadget that forces continuous inputs in $[0, 1]^n$ to be binary $\{0, 1\}^n$ using one unstable ReLU per variable.
+Using this gadget, we formalize a clean 1-hidden-layer \tsat{} reduction in \lean{}.
 
 Next, rather than stopping at a single mechanized \tsat{} reduction (which already suffices for $\NP$-hardness), we formalize reductions from two additional $\NP$-complete problems: \ilp{} and \vcover{}.
 Encoding Boolean logic into continuous ReLU arithmetic via \tsat{} can be error-prone (as the 2017 \reluplex{} flaw showed), whereas \ilp{} fits neural networks more naturally because it already uses linear inequalities over binary variables.
